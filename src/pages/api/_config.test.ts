@@ -25,15 +25,22 @@ function call(handler: typeof GET, request: Request) {
   return handler({ request, url: new URL(request.url), locals: {} } as unknown as APIContext);
 }
 
-function put(body: string, headers: Record<string, string> = { "content-type": "application/json" }) {
+function put(body: string, headers: Record<string, string> = { "content-type": "application/json", "if-match": "*" }) {
   return call(PUT, new Request("http://localhost/api/config", { method: "PUT", headers, body }));
+}
+
+async function currentVersion() {
+  const response = await call(GET, new Request("http://localhost/api/config"));
+  return (await response.json()).version as string;
 }
 
 describe("GET /api/config", () => {
   it("returns the dashboard", async () => {
     const response = await call(GET, new Request("http://localhost/api/config"));
     expect(response.status).toBe(200);
-    expect((await response.json()).services.length).toBeGreaterThan(0);
+    const body = await response.json();
+    expect(body.data.services.length).toBeGreaterThan(0);
+    expect(response.headers.get("etag")).toBe(`"${body.version}"`);
   });
 
   it("answers 500 with the reason when the file is broken", async () => {
@@ -48,7 +55,7 @@ describe("PUT /api/config", () => {
   const valid = { services: [{ name: "Gitea", url: "http://git.lan" }], bookmarkGroups: [] };
 
   it("rejects a body that isn't JSON with 415", async () => {
-    const response = await put(JSON.stringify(valid), { "content-type": "text/plain" });
+    const response = await put(JSON.stringify(valid), { "content-type": "text/plain", "if-match": "*" });
     expect(response.status).toBe(415);
   });
 
@@ -75,7 +82,33 @@ describe("PUT /api/config", () => {
     const response = await put(JSON.stringify(valid));
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.services[0]).toMatchObject({ id: "gitea", name: "Gitea", url: "http://git.lan", description: "" });
+    expect(response.headers.get("etag")).toBe(`"${body.version}"`);
+    expect(body.data.services[0]).toMatchObject({ id: "gitea", name: "Gitea", url: "http://git.lan", description: "" });
     expect(await readFile(file, "utf8")).toContain("name: Gitea");
+  });
+
+  it("needs If-Match (428)", async () => {
+    const response = await put(JSON.stringify(valid), { "content-type": "application/json" });
+    expect(response.status).toBe(428);
+  });
+
+  it("saves with the current version and refuses a stale one (409)", async () => {
+    const version = await currentVersion();
+    const first = await put(JSON.stringify(valid), { "content-type": "application/json", "if-match": `"${version}"` });
+    expect(first.status).toBe(200);
+
+    const stale = await put(JSON.stringify({ services: [] }), { "content-type": "application/json", "if-match": `"${version}"` });
+    expect(stale.status).toBe(409);
+    const body = await stale.json();
+    expect(body.data.services.map((s: { name: string }) => s.name)).toEqual(["Gitea"]);
+    expect(body.version).toBe((await first.json()).version);
+    expect(stale.headers.get("etag")).toBe(`"${body.version}"`);
+  });
+
+  it("refuses a save from a tab opened before a hand edit", async () => {
+    const version = await currentVersion();
+    await writeFile(file, `${await readFile(file, "utf8")}# edited by hand\n`);
+    const response = await put(JSON.stringify(valid), { "content-type": "application/json", "if-match": `"${version}"` });
+    expect(response.status).toBe(409);
   });
 });

@@ -12,7 +12,7 @@ const initialData = canEdit ? JSON.stringify(Astro.locals.dashboard).replace(/</
 
 {canEdit && (<>
 
-<script type="application/json" id="dashboard-data" set:html={initialData} />
+<script type="application/json" id="dashboard-data" data-version={Astro.locals.configVersion} set:html={initialData} />
 
 <Dialog id="service-dialog" title="Add service" submitLabel="Save">
   <input type="hidden" name="id" />

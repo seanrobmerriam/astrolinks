@@ -9,9 +9,19 @@ import { requestSignIn } from "./auth";
 import { applyHealth, refreshHealth } from "./health";
 
 const root = document.documentElement;
-let data: DashboardData = JSON.parse(document.getElementById("dashboard-data")!.textContent!);
+const dataElement = document.getElementById("dashboard-data")!;
+let data: DashboardData = JSON.parse(dataElement.textContent!);
 /** Last state the server confirmed; restored when a save fails. */
 let confirmed: DashboardData = structuredClone(data);
+/** Version of the config file that `confirmed` came from; sent with each save so stale saves are refused. */
+let version = dataElement.dataset.version ?? "";
+
+/** The server refused a save because the file changed somewhere else. */
+class ConflictError extends Error {
+  constructor(readonly current: { data: DashboardData; version: string }) {
+    super("The dashboard was changed somewhere else.");
+  }
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -119,7 +129,7 @@ async function save(snapshot: DashboardData): Promise<DashboardData> {
   try {
     response = await fetch("/api/config", {
       method: "PUT",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "if-match": `"${version}"` },
       body: JSON.stringify(snapshot),
     });
   } catch {
@@ -128,8 +138,11 @@ async function save(snapshot: DashboardData): Promise<DashboardData> {
   const body = await response.json().catch(() => null);
   // The session expired or was signed out elsewhere: keep the change, sign in again, and retry.
   if (response.status === 401 && (await requestSignIn())) return save(snapshot);
+  if (response.status === 409 && body?.data) throw new ConflictError(body);
   if (!response.ok) throw new Error(body?.error ?? `The server answered ${response.status}.`);
-  return body as DashboardData;
+  // Queued saves chain on the version this save produced.
+  version = body.version;
+  return body.data as DashboardData;
 }
 
 // Saves run one at a time, in order, so an older save can't land after a newer one.
@@ -154,6 +167,16 @@ function commit(message: string, focusSelector?: string) {
       announce(message);
     } catch (error) {
       generation++;
+      if (error instanceof ConflictError) {
+        // Show what's on the server now rather than a copy that can no longer be saved.
+        confirmed = error.current.data;
+        version = error.current.version;
+        data = structuredClone(confirmed);
+        render();
+        focusAfterRender();
+        showSaveError("The dashboard was changed somewhere else, so it was reloaded. Your last change wasn't saved.");
+        return;
+      }
       data = structuredClone(confirmed);
       render();
       focusAfterRender();

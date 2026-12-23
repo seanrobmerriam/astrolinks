@@ -120,7 +120,7 @@ bookmarkGroups:
 ```
 
 - URLs must be full addresses starting with `http://` or `https://`.
-- After editing the file by hand, reload the page to see your changes.
+- After editing the file by hand, reload the page to see your changes. An editor tab that was open before your hand edit can't overwrite it: its next save is refused and the tab reloads the current dashboard. The same happens when two devices edit at once.
 - If the file has a mistake, the dashboard shows exactly what's wrong (for example `services[0].url: must be a full URL starting with http:// or https://`) instead of loading. It also refuses to save until the file is fixed, so your hand edits are never overwritten.
 - `config/` is git-ignored because it holds your own data.
 

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultDashboard } from "../data/defaults";
-import { ConfigError, configPath, readConfig, writeConfig } from "./config";
+import { ConfigError, ConflictError, configPath, readConfig, readVersionedConfig, versionOf, writeConfig } from "./config";
 
 // Lets a test make the rename step of an atomic write fail.
 const fsControl = vi.hoisted(() => ({ failRename: false }));
@@ -134,7 +134,7 @@ describe("writeConfig", () => {
   });
 
   it("returns the data as stored, with ids filled in", async () => {
-    const stored = await writeConfig({ services: [{ name: "New One", url: "http://new.lan" }] });
+    const { data: stored } = await writeConfig({ services: [{ name: "New One", url: "http://new.lan" }] });
     expect(stored.services[0]).toMatchObject({ id: "new-one", description: "", status: "online" });
   });
 
@@ -187,5 +187,52 @@ describe("writeConfig", () => {
     } finally {
       await chmod(sub, 0o755);
     }
+  });
+});
+
+describe("versions", () => {
+  it("are a hash of the file, or none before the first write", async () => {
+    expect(versionOf(null)).toBe("none");
+    const { version } = await readVersionedConfig();
+    expect(version).toBe(versionOf(await read()));
+    expect(version).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("accept a save based on the current version and return the next one", async () => {
+    const { data, version } = await readVersionedConfig();
+    data.services = data.services.slice(0, 1);
+    const saved = await writeConfig(data, version);
+    expect(saved.version).not.toBe(version);
+    expect(saved.version).toBe(versionOf(await read()));
+  });
+
+  it("refuse a save based on an older version, with the current data", async () => {
+    const { data, version } = await readVersionedConfig();
+    const first = await writeConfig({ ...data, services: data.services.slice(0, 2) }, version);
+    const stale = writeConfig({ ...data, services: [] }, version);
+    await expect(stale).rejects.toBeInstanceOf(ConflictError);
+    const error = (await stale.catch((e) => e)) as ConflictError;
+    expect(error.current).toEqual(first);
+    expect((await readConfig()).services).toHaveLength(2);
+  });
+
+  it("change when the file is edited by hand, even in comments only", async () => {
+    const { data, version } = await readVersionedConfig();
+    await writeFile(file, `# a new comment\n${await read()}`);
+    await expect(writeConfig(data, version)).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("chain across quick saves", async () => {
+    let { data, version } = await readVersionedConfig();
+    for (const name of ["A", "B", "C"]) {
+      ({ data, version } = await writeConfig({ ...data, services: [{ id: "x", name, url: "http://x.lan" }] }, version));
+    }
+    expect((await readConfig()).services[0].name).toBe("C");
+  });
+
+  it("leave an unchanged file alone", async () => {
+    const { data, version } = await readVersionedConfig();
+    const saved = await writeConfig(data, version);
+    expect(saved.version).toBe(version);
   });
 });

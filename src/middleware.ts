@@ -1,6 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import { authSettings, logAuthModeOnce, resolveUser } from "./lib/auth";
-import { ConfigError, readConfig } from "./lib/config";
+import { ConfigError, readConfig, readVersionedConfig } from "./lib/config";
 import { getServiceHealth, startScheduler } from "./lib/health";
 import { json } from "./lib/http";
 
@@ -64,7 +64,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (url.pathname === "/signin") return next();
 
   try {
-    context.locals.dashboard = await readConfig();
+    const { data, version } = await readVersionedConfig();
+    context.locals.dashboard = data;
+    context.locals.configVersion = version;
     context.locals.health = await getServiceHealth(context.locals.dashboard.services);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;

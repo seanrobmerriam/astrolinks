@@ -4,7 +4,10 @@
 //   existing YAML document in place, so comments and key order survive.
 // - Writes go to a temp file that is then renamed over the original, so a crash
 //   mid-write never leaves a half-written config behind.
-// - Writes are serialized within this process; the last save wins.
+// - Writes are serialized within this process. Each save names the version
+//   (hash of the file) it was based on, and is refused if the file changed
+//   since, so two devices can't silently overwrite each other.
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Document, isMap, isScalar, isSeq, parseDocument, type Node } from "yaml";
@@ -142,24 +145,51 @@ function stampIds(doc: Document, parsed: DashboardData) {
   }
 }
 
-/** Reads the config, creating it from the starter content on first run. */
-export async function readConfig(): Promise<DashboardData> {
+/** A config file's version: the start of the SHA-256 of its text, or "none" when there is no file. */
+export function versionOf(text: string | null): string {
+  return text === null ? NO_FILE_VERSION : createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+export const NO_FILE_VERSION = "none";
+
+export interface VersionedConfig {
+  data: DashboardData;
+  /** Changes whenever the file's text changes; see versionOf(). */
+  version: string;
+}
+
+/** Thrown when a save was based on an older version of the file. */
+export class ConflictError extends Error {
+  constructor(readonly current: VersionedConfig) {
+    super("The dashboard was changed somewhere else.");
+  }
+}
+
+/** Reads the config and its version, creating it from the starter content on first run. */
+export async function readVersionedConfig(): Promise<VersionedConfig> {
   const file = configPath();
   const text = await readText(file);
-  if (text === null) {
-    const data = defaultDashboard();
-    await writeQueued(data);
-    return data;
-  }
-  return parseText(text, file).data;
+  if (text === null) return writeQueued(defaultDashboard(), NO_FILE_VERSION);
+  return { data: parseText(text, file).data, version: versionOf(text) };
+}
+
+/** Reads the config, creating it from the starter content on first run. */
+export async function readConfig(): Promise<DashboardData> {
+  return (await readVersionedConfig()).data;
 }
 
 let queue: Promise<unknown> = Promise.resolve();
 
-function writeQueued(data: DashboardData): Promise<DashboardData> {
+/**
+ * Writes `data`, patching the existing YAML. With `expectedVersion`, refuses
+ * (ConflictError) when the file changed since that version was read. The
+ * check happens inside the queue, so concurrent saves can't slip past it.
+ */
+function writeQueued(data: DashboardData, expectedVersion?: string): Promise<VersionedConfig> {
   const run = queue.then(async () => {
     const file = configPath();
     const text = await readText(file);
+    const currentVersion = versionOf(text);
     // parseText throws on a file that was broken by hand, so a save never
     // overwrites (and loses) the user's edits; they fix the file first.
     let doc: Document;
@@ -167,20 +197,29 @@ function writeQueued(data: DashboardData): Promise<DashboardData> {
       doc = newDocument(data);
     } else {
       const current = parseText(text, file);
+      if (expectedVersion !== undefined && expectedVersion !== currentVersion) {
+        throw new ConflictError({ data: current.data, version: currentVersion });
+      }
       doc = current.doc;
       stampIds(doc, current.data);
+      doc.contents = patch(doc, doc.contents, data) as Document["contents"];
     }
-    if (text !== null) doc.contents = patch(doc, doc.contents, data) as Document["contents"];
-    await writeAtomically(file, doc.toString({ lineWidth: 0 }));
-    return data;
+    // A file deleted after the editor loaded is simply written again from what's sent.
+    const output = doc.toString({ lineWidth: 0 });
+    if (output !== text) await writeAtomically(file, output);
+    return { data, version: versionOf(output) };
   });
   queue = run.catch(() => undefined);
   return run;
 }
 
-/** Validates and saves the whole dashboard. Returns the data as stored. */
-export async function writeConfig(input: unknown): Promise<DashboardData> {
+/**
+ * Validates and saves the whole dashboard. Pass the version the change was
+ * based on to reject stale saves (see ConflictError). Returns the data as
+ * stored and the new version.
+ */
+export async function writeConfig(input: unknown, expectedVersion?: string): Promise<VersionedConfig> {
   const result = parseDashboard(input);
   if (!result.ok) throw new ConfigError(result.error);
-  return writeQueued(result.data);
+  return writeQueued(result.data, expectedVersion);
 }
