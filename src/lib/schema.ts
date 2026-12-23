@@ -1,6 +1,7 @@
 // Shape and validation of the dashboard config (config/astrolinks.yaml).
 // Used on the server for both the YAML file and the save API.
 import { z } from "astro/zod";
+import { slugify, uniqueId } from "./slug";
 
 export const serviceStatuses = ["online", "degraded", "offline"] as const;
 export type ServiceStatus = (typeof serviceStatuses)[number];
@@ -49,6 +50,8 @@ export interface DashboardData {
   services: Service[];
   bookmarkGroups: BookmarkGroup[];
   search?: SearchSettings;
+  /** Containers whose Docker-label suggestions were dismissed in the editor. */
+  ignoredContainers?: string[];
 }
 
 // Only http(s): anything else (javascript:, data:) would end up in an href.
@@ -149,25 +152,14 @@ const dashboardSchema = z.object({
   services: z.array(serviceSchema).default([]),
   bookmarkGroups: z.array(bookmarkGroupSchema).default([]),
   search: searchSchema.optional(),
+  ignoredContainers: z.array(z.string().trim().min(1).max(200)).max(1000).optional(),
 });
-
-function slugify(value: string) {
-  return (
-    value
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "item"
-  );
-}
 
 /** Fills in missing ids and makes duplicates unique (`name`, `name-2`, …). */
 function withIds<T extends { id?: string }>(items: T[], label: (item: T) => string): (T & { id: string })[] {
   const seen = new Set<string>();
   return items.map((item) => {
-    const base = item.id || slugify(label(item));
-    let id = base;
-    for (let n = 2; seen.has(id); n++) id = `${base}-${n}`;
+    const id = uniqueId(item.id || slugify(label(item)), seen);
     seen.add(id);
     return { ...item, id };
   });
@@ -185,11 +177,12 @@ export function parseDashboard(input: unknown): ParseResult {
     const issues = result.error.issues.slice(0, 5).map((issue) => `${formatPath(issue.path) || "config"}: ${issue.message}`);
     return { ok: false, error: issues.join("\n") };
   }
-  const { services, bookmarkGroups, search } = result.data;
+  const { services, bookmarkGroups, search, ignoredContainers } = result.data;
   return {
     ok: true,
     data: {
       ...(search ? { search } : {}),
+      ...(ignoredContainers?.length ? { ignoredContainers: [...new Set(ignoredContainers)] } : {}),
       services: withIds(services, (s) => s.name),
       bookmarkGroups: withIds(bookmarkGroups, (g) => g.title).map((group) => ({
         ...group,

@@ -7,6 +7,7 @@ import { createId } from "../lib/id";
 import type { Bookmark, BookmarkGroup, DashboardData, Service, ServiceStatus } from "../lib/schema";
 import { requestSignIn } from "./auth";
 import { previewIconUrl, serviceIconUrl } from "../lib/icon-url";
+import { slugify, uniqueId } from "../lib/slug";
 import { applyHealth, refreshHealth } from "./health";
 import { refreshIcons } from "./icons";
 
@@ -208,6 +209,63 @@ function setEditing(on: boolean) {
   root.toggleAttribute("data-editing", on);
   setText(document, "edit-label", on ? "Done" : "Edit");
   announce(on ? "Edit mode on" : "Edit mode off");
+  if (on) void loadSuggestions();
+  else query("[data-discovery]").hidden = true;
+}
+
+// ---------------------------------------------------------------- Docker discovery
+
+interface Suggestion {
+  container: string;
+  service: Omit<Service, "id">;
+}
+
+let suggestions: Suggestion[] = [];
+
+function renderSuggestions() {
+  const banner = query("[data-discovery]");
+  // Hide ones that were added or ignored since they were fetched.
+  suggestions = suggestions.filter(
+    (s) => !(data.ignoredContainers ?? []).includes(s.container) && !data.services.some((service) => service.container === s.container),
+  );
+  query("[data-suggestion-list]", banner).replaceChildren(
+    ...suggestions.map((suggestion) => {
+      const item = cloneTemplate("suggestion");
+      item.dataset.container = suggestion.container;
+      setText(item, "suggestion-name", `${suggestion.service.name} (${suggestion.container})`);
+      setText(item, "suggestion-url", suggestion.service.url);
+      setLabel(item, "add-suggestion", `Add ${suggestion.service.name}`);
+      setLabel(item, "ignore-suggestion", `Ignore ${suggestion.service.name}`);
+      return item;
+    }),
+  );
+  banner.hidden = suggestions.length === 0 || !root.hasAttribute("data-editing");
+}
+
+async function loadSuggestions() {
+  try {
+    const response = await fetch("/api/discovery", { cache: "no-store" });
+    suggestions = response.ok ? (await response.json()).suggestions : [];
+  } catch {
+    suggestions = []; // Docker unavailable: no banner, nothing else changes.
+  }
+  renderSuggestions();
+}
+
+function addSuggestion(container: string) {
+  const suggestion = suggestions.find((s) => s.container === container);
+  if (!suggestion) return;
+  const id = uniqueId(slugify(suggestion.service.name), new Set(data.services.map((s) => s.id)));
+  data.services.push({ ...suggestion.service, id });
+  commit(`Added ${suggestion.service.name}`, `[data-id="${id}"] [data-action="edit-service"]`);
+  renderSuggestions();
+}
+
+function ignoreSuggestion(container: string) {
+  const suggestion = suggestions.find((s) => s.container === container);
+  data.ignoredContainers = [...new Set([...(data.ignoredContainers ?? []), container])];
+  commit(`Ignored ${suggestion?.service.name ?? container}`);
+  renderSuggestions();
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -494,6 +552,12 @@ document.addEventListener("click", (event) => {
     case "add-service":
       openServiceDialog();
       break;
+    case "add-suggestion":
+    case "ignore-suggestion": {
+      const container = target.closest<HTMLElement>("li[data-container]")?.dataset.container;
+      if (container) (action === "add-suggestion" ? addSuggestion : ignoreSuggestion)(container);
+      break;
+    }
     case "show-history":
       void openHistory();
       break;

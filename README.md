@@ -199,6 +199,19 @@ Hover over a badge to see the details, such as `HTTP 200 in 84 ms` or `no respon
 
 **Linking a service to its container:** set `container` on a service (or **Docker container** in the editor) to the container's name. The card then shows that container's CPU and memory, and while the container is stopped the service is shown as Offline without being checked.
 
+**Suggestions from container labels:** give a container Astrolinks labels and it's offered in edit mode under **Discovered in Docker**, with **Add** and **Ignore**. Nothing is added to your config until you click **Add**; **Ignore** hides it for good (saved as `ignoredContainers` in the config).
+
+```yaml
+    labels:
+      astrolinks.enable: "true"            # required
+      astrolinks.name: "Jellyfin"          # default: the container name
+      astrolinks.url: "https://jellyfin.home.lan"
+      astrolinks.description: "Movies, shows and music"
+      astrolinks.icon: "di:jellyfin"
+```
+
+Without `astrolinks.url`, a Traefik rule with a single `Host(...)` is used as `https://<host>`. Labels with invalid values (such as a URL that isn't http or https) are skipped. Added services are linked to their container.
+
 The server checks Docker at most once every few seconds, however many people have the dashboard open, and the page stops refreshing while its tab is in the background. If Docker can't be reached, the stats bar explains why, and the dashboard keeps working.
 
 ## Signing in
