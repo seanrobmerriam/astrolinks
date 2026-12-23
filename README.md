@@ -114,6 +114,7 @@ services:
     expectStatus: "200-299"               # optional: HTTP codes that count as up, e.g. 200, [200, 204] or "200-299, 401"
     timeoutMs: 10000                      # optional: how long a check waits (default 5000)
     icon: di:jellyfin                     # optional: see "Icons" below
+    container: jellyfin                   # optional: Docker container name, for its CPU and memory on the card
 
 bookmarkGroups:
   - id: development                       # optional
@@ -193,6 +194,10 @@ Hover over a badge to see the details, such as `HTTP 200 in 84 ms` or `no respon
 | Network | Combined download and upload rate of all containers. Containers using `network_mode: host` aren't included. |
 | Images  | Number of images on the host.                                                   |
 | Uptime  | How long the host has been running.                                             |
+
+**Containers:** open **Containers** under the stats for a table of every container with its state, CPU, memory and network rate. It's sorted by CPU; click a column heading to sort by it. Stopped containers are listed too.
+
+**Linking a service to its container:** set `container` on a service (or **Docker container** in the editor) to the container's name. The card then shows that container's CPU and memory, and while the container is stopped the service is shown as Offline without being checked.
 
 The server checks Docker at most once every few seconds, however many people have the dashboard open, and the page stops refreshing while its tab is in the background. If Docker can't be reached, the stats bar explains why, and the dashboard keeps working.
 

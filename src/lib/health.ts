@@ -16,6 +16,7 @@
 // checks except the very first time a URL is seen.
 import http from "node:http";
 import https from "node:https";
+import { peekContainerStates } from "./docker";
 import { parseStatusRanges, type Service, type ServiceStatus } from "./schema";
 
 export const DEFAULT_TIMEOUT_MS = 5_000;
@@ -172,9 +173,26 @@ function record(key: string, result: HealthResult) {
   states.set(key, { shown: result, failures });
 }
 
+/**
+ * Services linked to a container that Docker reports as stopped are shown as
+ * offline without probing. Null when there's no Docker data or no link.
+ */
+function containerStopped(service: Service, states: Map<string, string> | null): HealthResult | null {
+  if (!service.container || !states) return null;
+  const state = states.get(service.container);
+  if (state === undefined || state === "running") return null;
+  return { status: "offline", latencyMs: null, detail: `container ${service.container} is ${state}`, checkedAt: Date.now() };
+}
+
+/** Container states, only asked of Docker when some service is linked to a container. */
+const containerStatesFor = (services: Service[]) => (services.some((s) => s.container) ? peekContainerStates() : null);
+
 async function runChecks(services: Service[]) {
+  const containerStates = containerStatesFor(services);
   const specs = new Map<string, CheckSpec>();
-  for (const service of services) if (service.check) specs.set(specKey(specOf(service)), specOf(service));
+  for (const service of services) {
+    if (service.check && !containerStopped(service, containerStates)) specs.set(specKey(specOf(service)), specOf(service));
+  }
   const entries = [...specs];
   const raw = new Map<string, HealthResult>();
   let next = 0;
@@ -212,7 +230,8 @@ export async function getServiceHealth(
 ): Promise<Record<string, HealthResult>> {
   const checked = services.filter((s) => s.check);
   const keys = checked.map((s) => specKey(specOf(s)));
-  const isMissing = () => keys.some((key) => !states.has(key));
+  const containerStatesNow = containerStatesFor(services);
+  const isMissing = () => checked.some((service, i) => !states.has(keys[i]) && !containerStopped(service, containerStatesNow));
 
   if (keys.length > 0 && (isMissing() || Date.now() - lastRunAt > checkIntervalMs())) void start(services);
   // A run already in progress may have started before a service was added, so
@@ -222,9 +241,12 @@ export async function getServiceHealth(
   }
 
   const byId: Record<string, HealthResult> = {};
+  const containerStates = containerStatesFor(services);
   checked.forEach((service, i) => {
+    const stopped = containerStopped(service, containerStates);
     const state = states.get(keys[i]);
-    if (state) byId[service.id] = state.shown;
+    if (stopped) byId[service.id] = stopped;
+    else if (state) byId[service.id] = state.shown;
   });
   return byId;
 }

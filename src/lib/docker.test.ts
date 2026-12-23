@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { dockerGet, summarize, type ContainerSample, type Sample, type Target } from "./docker";
+import { dockerGet, summarize, summarizeContainers, type ContainerSample, type Sample, type Target } from "./docker";
 
 const info = { Containers: 5, ContainersRunning: 2, Images: 7, MemTotal: 8 * 1024 ** 3 };
 
@@ -10,7 +10,12 @@ function container(overrides: Partial<ContainerSample> = {}): ContainerSample {
 }
 
 function sample(at: number, containers: Record<string, ContainerSample>): Sample {
-  return { at, info, containers: new Map(Object.entries(containers)) };
+  return {
+    at,
+    info,
+    containers: new Map(Object.entries(containers)),
+    list: Object.keys(containers).map((id) => ({ Id: id, Names: [`/${id}-name`], Image: `${id}:latest`, State: "running", Status: "Up 1 hour" })),
+  };
 }
 
 describe("summarize", () => {
@@ -63,6 +68,23 @@ describe("summarize", () => {
     const before = sample(0, { a: container({ cpu: 0, system: 0 }), b: container({ cpu: 0, system: 0 }) });
     const now = sample(1_000, { a: container({ cpu: 900, system: 1_000 }), b: container({ cpu: 900, system: 1_000 }) });
     expect(summarize(now, before).cpuPercent).toBe(100);
+  });
+});
+
+describe("summarizeContainers", () => {
+  it("gives each container its own rates from the same two samples", () => {
+    const before = sample(0, { a: container({ cpu: 1_000, system: 10_000, rx: 0, tx: 0, memory: 5 }) });
+    const now = sample(2_000, { a: container({ cpu: 2_000, system: 20_000, rx: 4_000, tx: 2_000, memory: 412 }) });
+    now.list.push({ Id: "b", Names: ["/old"], Image: "old:1", State: "exited", Status: "Exited (0) 2 days ago" });
+    const [a, b] = summarizeContainers(now, before);
+    expect(a).toMatchObject({ name: "a-name", image: "a:latest", state: "running", memoryBytes: 412, rxBytesPerSec: 2_000, txBytesPerSec: 1_000 });
+    expect(a.cpuPercent).toBeCloseTo(10);
+    expect(b).toMatchObject({ name: "old", state: "exited", status: "Exited (0) 2 days ago", cpuPercent: null, memoryBytes: null });
+  });
+
+  it("has no rates without a previous sample", () => {
+    const [a] = summarizeContainers(sample(0, { a: container({ memory: 9 }) }), null);
+    expect(a).toMatchObject({ cpuPercent: null, memoryBytes: 9, rxBytesPerSec: null });
   });
 });
 

@@ -199,3 +199,17 @@ describe("startScheduler", () => {
     delete process.env.ASTROLINKS_CHECK_INTERVAL;
   });
 });
+
+describe("Docker-aware status", () => {
+  it("shows a service whose container has stopped as offline without probing it", async () => {
+    const docker = await import("./docker");
+    const spy = vi.spyOn(docker, "peekContainerStates").mockReturnValue(new Map([["jelly", "exited"]]));
+    try {
+      const results = await getServiceHealth([service({ container: "jelly", url: `${base}/flaky` })], { waitForNew: true });
+      expect(results.svc).toMatchObject({ status: "offline", detail: "container jelly is exited" });
+      expect(hits).toEqual({});
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

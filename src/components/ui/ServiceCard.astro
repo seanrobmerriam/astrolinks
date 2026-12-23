@@ -1,5 +1,7 @@
 ---
 import type { Service } from "../../lib/schema";
+import { peekDockerContainers } from "../../lib/docker";
+import { containerLine } from "../../lib/stats-format";
 import { displayStatus, type CheckResult } from "../../lib/status";
 import Icon from "./Icon.astro";
 import IconButton from "./IconButton.astro";
@@ -15,6 +17,14 @@ interface Props {
 const { service, result } = Astro.props;
 const shown = displayStatus(service, result);
 
+// Filled in by scripts/stats.ts; the first render uses the latest cached figures.
+const containers = service.container ? peekDockerContainers() : null;
+const containerText = service.container
+  ? containers?.ok
+    ? containerLine(containers.containers.find((c) => c.name === service.container))
+    : `container ${service.container}`
+  : "";
+
 function hostOf(url: string) {
   try {
     return new URL(url).host;
@@ -25,7 +35,7 @@ function hostOf(url: string) {
 ---
 
 <!-- Rendered by the server and cloned from a <template> by the editor script; keep the data-* hooks in sync. -->
-<li data-id={service.id} data-check={String(service.check)} data-manual-status={service.status} data-shown-status={shown.status} class="relative grid">
+<li data-id={service.id} data-container={service.container} data-check={String(service.check)} data-manual-status={service.status} data-shown-status={shown.status} class="relative grid">
   <a
     data-service-link
     href={service.url}
@@ -41,6 +51,7 @@ function hostOf(url: string) {
       </span>
       <span data-field="description" class="truncate text-sm text-muted">{service.description}</span>
       <span data-field="host" class="truncate font-mono text-xs text-muted/80">{hostOf(service.url)}</span>
+      <span data-field="container-stats" hidden={!service.container} class="truncate font-mono text-xs text-muted">{containerText}</span>
     </span>
   </a>
   <div class="absolute top-3 right-3 hidden gap-1 editing:flex">

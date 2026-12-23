@@ -21,6 +21,15 @@ const initialData = canEdit ? JSON.stringify(Astro.locals.dashboard).replace(/</
   <Field id="service-url" name="url" label="URL" type="url" required placeholder="http://jellyfin.home.lan" />
   <Field id="service-description" name="description" label="Description" placeholder="Movies, shows and music" />
   <Field id="service-status" name="status" label="Status" options={statusOptions} required />
+  <Field
+    id="service-container"
+    name="container"
+    label="Docker container"
+    placeholder="jellyfin"
+    list="container-names"
+    hint="Shows the container's CPU and memory on the card, and shows the service as offline while the container is stopped."
+  />
+  <datalist id="container-names"></datalist>
   <div class="flex items-end gap-3">
     <div class="min-w-0 flex-1">
       <Field

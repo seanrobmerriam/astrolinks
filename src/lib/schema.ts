@@ -22,6 +22,8 @@ export interface Service {
   timeoutMs?: number;
   /** di:<name>, favicon, local:<file> or an image URL; left out shows the first letter. */
   icon?: string;
+  /** Docker container behind the service, by name; its CPU and memory show on the card. */
+  container?: string;
 }
 
 export type ExpectStatus = number | number[] | string;
@@ -111,6 +113,13 @@ const serviceSchema = z.object({
     .optional()
     .refine((value) => value === undefined || parseStatusRanges(value) !== null, 'must be HTTP codes such as 200, [200, 204] or "200-299, 401"'),
   timeoutMs: z.number().int().min(500, "must be at least 500").max(60_000, "must be at most 60000").optional(),
+  container: z
+    .string()
+    .trim()
+    .regex(/^\/?[a-zA-Z0-9][a-zA-Z0-9_.-]*$/, "must be a container name, like jellyfin")
+    .max(200, "must be at most 200 characters")
+    .transform((name) => name.replace(/^\//, ""))
+    .optional(),
   icon: z
     .string()
     .trim()

@@ -77,6 +77,13 @@ function renderService(service: Service): HTMLElement {
   setText(item, "description", service.description);
   setText(item, "host", hostOf(service.url));
 
+  // Container figures are filled in by scripts/stats.ts on its next refresh.
+  if (service.container) item.dataset.container = service.container;
+  else delete item.dataset.container;
+  const containerStats = query("[data-field='container-stats']", item);
+  containerStats.hidden = !service.container;
+  containerStats.textContent = service.container ? `container ${service.container}` : "";
+
   // The badge itself is filled in by applyHealth() once the card is in the page.
   item.dataset.check = String(service.check);
   item.dataset.manualStatus = service.status;
@@ -238,8 +245,22 @@ function openServiceDialog(service?: Service) {
   // "auto" = check the URL; otherwise the status is set by hand.
   field(form, "status").value = !service || service.check ? "auto" : service.status;
   field(form, "icon").value = service?.icon ?? "";
+  field(form, "container").value = service?.container ?? "";
+  void suggestContainers();
   updateIconPreview();
   openDialog(serviceDialog);
+}
+
+/** Offers running container names in the Container field. */
+async function suggestContainers() {
+  try {
+    const result = await (await fetch("/api/docker/containers", { cache: "no-store" })).json();
+    if (!result.ok) return;
+    const names = (result.containers as { name: string }[]).map((c) => c.name).sort();
+    query("#container-names").replaceChildren(...names.map((name) => new Option(name, name)));
+  } catch {
+    // No Docker: the field still takes a typed name.
+  }
 }
 
 // Live preview of the Icon field; the server fetches the icon (signed-in users only).
@@ -309,6 +330,9 @@ formOf(serviceDialog).addEventListener("submit", (event) => {
   const icon = values.icon?.trim();
   if (icon) service.icon = icon;
   else delete service.icon;
+  const container = values.container?.trim().replace(/^\//, "");
+  if (container) service.container = container;
+  else delete service.container;
   afterClose.set(serviceDialog, () => {
     const index = data.services.findIndex((s) => s.id === service.id);
     if (index >= 0) data.services[index] = service;
