@@ -45,13 +45,13 @@ const httpUrl = z
 
 const text = (max: number) => z.string().trim().min(1, "is required").max(max, `must be at most ${max} characters`);
 // `id` may be left out when editing the file by hand; one is derived from the name.
-const optionalId = z.string().trim().max(100).optional();
+const optionalId = z.string().trim().max(100, "must be at most 100 characters").optional();
 
 const serviceSchema = z.object({
   id: optionalId,
   name: text(100),
   url: httpUrl,
-  description: z.string().trim().max(200).default(""),
+  description: z.string().trim().max(200, "must be at most 200 characters").default(""),
   status: z.enum(serviceStatuses).default("online"),
 });
 

@@ -11,7 +11,10 @@ import { Document, isMap, isScalar, isSeq, parseDocument, type Node } from "yaml
 import { defaultDashboard } from "../data/defaults";
 import { parseDashboard, type DashboardData } from "./schema";
 
-export const CONFIG_PATH = path.resolve(process.env.ASTROLINKS_CONFIG || "config/astrolinks.yaml");
+/** Absolute path of the config file. Read on each call so tests can point it at a temp folder. */
+export function configPath(): string {
+  return path.resolve(process.env.ASTROLINKS_CONFIG || "config/astrolinks.yaml");
+}
 
 const HEADER = ` Astrolinks dashboard config.
  Edit mode in the dashboard saves here, and you can edit this file by hand too:
@@ -24,36 +27,36 @@ export class ConfigError extends Error {}
 
 const isErrno = (error: unknown, code: string) => (error as NodeJS.ErrnoException | null)?.code === code;
 
-async function readText(): Promise<string | null> {
+async function readText(file: string): Promise<string | null> {
   try {
-    return await readFile(CONFIG_PATH, "utf8");
+    return await readFile(file, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT")) return null;
     throw error;
   }
 }
 
-function parseText(text: string): { doc: Document; data: DashboardData } {
+function parseText(text: string, file: string): { doc: Document; data: DashboardData } {
   const doc = parseDocument(text, { prettyErrors: true });
   if (doc.errors.length > 0) {
-    throw new ConfigError(`${CONFIG_PATH} is not valid YAML:\n${doc.errors[0].message}`);
+    throw new ConfigError(`${file} is not valid YAML:\n${doc.errors[0].message}`);
   }
   const result = parseDashboard(doc.toJS());
-  if (!result.ok) throw new ConfigError(`${CONFIG_PATH} has invalid values:\n${result.error}`);
+  if (!result.ok) throw new ConfigError(`${file} has invalid values:\n${result.error}`);
   return { doc, data: result.data };
 }
 
-async function writeAtomically(contents: string) {
-  await mkdir(path.dirname(CONFIG_PATH), { recursive: true });
-  const temp = `${CONFIG_PATH}.${process.pid}.${Date.now()}.tmp`;
+async function writeAtomically(file: string, contents: string) {
+  await mkdir(path.dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
   try {
     await writeFile(temp, contents, "utf8");
-    await rename(temp, CONFIG_PATH);
+    await rename(temp, file);
   } catch (error) {
     await rm(temp, { force: true }).catch(() => undefined);
     if (isErrno(error, "EACCES") || isErrno(error, "EPERM") || isErrno(error, "EROFS")) {
       throw new ConfigError(
-        `Astrolinks can't write ${CONFIG_PATH} (${(error as NodeJS.ErrnoException).code}).\n` +
+        `Astrolinks can't write ${file} (${(error as NodeJS.ErrnoException).code}).\n` +
           `Make the folder writable by the user Astrolinks runs as. In Docker that is user 1000: sudo chown 1000:1000 <folder>`,
       );
     }
@@ -76,6 +79,14 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
  */
 function patch(doc: Document, node: unknown, value: unknown): unknown {
   if (Array.isArray(value) && isSeq(node)) {
+    // The parser attaches a comment above the first item to the list itself.
+    // Move it onto that item so it follows the item when the list is
+    // reordered, and goes away when the item is removed.
+    const first = node.items[0];
+    if (node.commentBefore && isMap(first)) {
+      first.commentBefore = first.commentBefore ? `${node.commentBefore}\n${first.commentBefore}` : node.commentBefore;
+      node.commentBefore = undefined;
+    }
     const byId = new Map<unknown, Node>();
     for (const item of node.items) if (isMap(item)) byId.set(item.get("id"), item);
     node.items = value.map((entry) => {
@@ -132,32 +143,34 @@ function stampIds(doc: Document, parsed: DashboardData) {
 
 /** Reads the config, creating it from the starter content on first run. */
 export async function readConfig(): Promise<DashboardData> {
-  const text = await readText();
+  const file = configPath();
+  const text = await readText(file);
   if (text === null) {
     const data = defaultDashboard();
     await writeQueued(data);
     return data;
   }
-  return parseText(text).data;
+  return parseText(text, file).data;
 }
 
 let queue: Promise<unknown> = Promise.resolve();
 
 function writeQueued(data: DashboardData): Promise<DashboardData> {
   const run = queue.then(async () => {
-    const text = await readText();
+    const file = configPath();
+    const text = await readText(file);
     // parseText throws on a file that was broken by hand, so a save never
     // overwrites (and loses) the user's edits; they fix the file first.
     let doc: Document;
     if (text === null) {
       doc = newDocument(data);
     } else {
-      const current = parseText(text);
+      const current = parseText(text, file);
       doc = current.doc;
       stampIds(doc, current.data);
     }
     if (text !== null) doc.contents = patch(doc, doc.contents, data) as Document["contents"];
-    await writeAtomically(doc.toString({ lineWidth: 0 }));
+    await writeAtomically(file, doc.toString({ lineWidth: 0 }));
     return data;
   });
   queue = run.catch(() => undefined);

@@ -13,11 +13,11 @@ import type { DockerStats, DockerStatsResult } from "./stats-format";
 const REQUEST_TIMEOUT_MS = 5_000;
 const CACHE_MS = 4_000;
 /** Older samples are too far apart for a meaningful "current" rate. */
-const MAX_SAMPLE_GAP_MS = 60_000;
+export const MAX_SAMPLE_GAP_MS = 60_000;
 const FIRST_SAMPLE_GAP_MS = 1_000;
 const MAX_PARALLEL_REQUESTS = 8;
 
-interface Target {
+export interface Target {
   label: string;
   options: http.RequestOptions;
 }
@@ -53,7 +53,7 @@ function describeError(error: unknown, target: Target, path: string): string {
   return error instanceof Error ? error.message : `Request to Docker for ${path} failed.`;
 }
 
-function dockerGet<T>(target: Target, path: string): Promise<T> {
+export function dockerGet<T>(target: Target, path: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const request = http.request({ ...target.options, path, method: "GET", headers: { Host: "docker" } }, (response) => {
       const chunks: Buffer[] = [];
@@ -86,7 +86,7 @@ function dockerGet<T>(target: Target, path: string): Promise<T> {
 }
 
 // Only the fields we use from the Docker Engine API.
-interface DockerInfo {
+export interface DockerInfo {
   Containers: number;
   ContainersRunning: number;
   Images: number;
@@ -103,7 +103,7 @@ interface DockerContainerStats {
   networks?: Record<string, { rx_bytes?: number; tx_bytes?: number }>;
 }
 
-interface ContainerSample {
+export interface ContainerSample {
   cpu: number;
   system: number | null;
   rx: number;
@@ -112,7 +112,7 @@ interface ContainerSample {
   memory: number;
 }
 
-interface Sample {
+export interface Sample {
   at: number;
   info: DockerInfo;
   containers: Map<string, ContainerSample>;
@@ -169,7 +169,7 @@ async function takeSample(target: Target): Promise<Sample> {
   return { at: Date.now(), info, containers };
 }
 
-function summarize(current: Sample, previous: Sample | null): DockerStats {
+export function summarize(current: Sample, previous: Sample | null): DockerStats {
   let cpuFraction = 0;
   let rx = 0;
   let tx = 0;
