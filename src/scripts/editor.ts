@@ -4,7 +4,7 @@
 // the <template> elements that Services.astro and Bookmarks.astro render, so the
 // client never duplicates the components' class lists.
 import { createId } from "../lib/id";
-import type { Bookmark, BookmarkGroup, DashboardData, Service, ServiceStatus } from "../lib/schema";
+import type { Appearance, Bookmark, BookmarkGroup, DashboardData, Service, ServiceStatus } from "../lib/schema";
 import { requestSignIn } from "./auth";
 import { previewIconUrl, serviceIconUrl } from "../lib/icon-url";
 import { slugify, uniqueId } from "../lib/slug";
@@ -130,6 +130,7 @@ function renderGroup(group: BookmarkGroup): HTMLElement {
 }
 
 function render() {
+  applyAppearance(data.appearance);
   const list = query("[data-service-list]");
   const addTile = query("[data-add-tile]", list);
   list.replaceChildren(...data.services.map(renderService), addTile);
@@ -290,6 +291,7 @@ const serviceDialog = query<HTMLDialogElement>("#service-dialog");
 const bookmarkDialog = query<HTMLDialogElement>("#bookmark-dialog");
 const confirmDialog = query<HTMLDialogElement>("#confirm-dialog");
 const historyDialog = query<HTMLDialogElement>("#history-dialog");
+const appearanceDialog = query<HTMLDialogElement>("#appearance-dialog");
 // Work to run once a dialog has closed, so focus moves to the redrawn page
 // instead of the (now replaced) button that opened the dialog.
 const afterClose = new WeakMap<HTMLDialogElement, () => void>();
@@ -441,7 +443,7 @@ formOf(confirmDialog).addEventListener("submit", () => {
   pendingRemoval = null;
 });
 
-for (const dialog of [serviceDialog, bookmarkDialog, confirmDialog, historyDialog]) {
+for (const dialog of [serviceDialog, bookmarkDialog, confirmDialog, historyDialog, appearanceDialog]) {
   // Only a submit (Save / Remove) leaves work queued; Cancel, Esc and a
   // backdrop click close the dialog without changing anything.
   dialog.addEventListener("close", () => {
@@ -455,6 +457,29 @@ for (const dialog of [serviceDialog, bookmarkDialog, confirmDialog, historyDialo
     if (event.target === dialog) dialog.close();
   });
 }
+
+// ---------------------------------------------------------------- appearance
+
+/** Shows the accent and density on the page (Layout.astro sets them on first render). */
+function applyAppearance(appearance: Appearance | undefined) {
+  root.dataset.accent = appearance?.accent ?? "amber";
+  root.dataset.density = appearance?.density ?? "comfortable";
+}
+
+function openAppearance() {
+  const form = formOf(appearanceDialog);
+  field(form, "accent").value = data.appearance?.accent ?? "amber";
+  field(form, "density").value = data.appearance?.density ?? "comfortable";
+  openDialog(appearanceDialog);
+}
+
+formOf(appearanceDialog).addEventListener("submit", (event) => {
+  const values = Object.fromEntries(new FormData(event.currentTarget as HTMLFormElement)) as Record<string, string>;
+  afterClose.set(appearanceDialog, () => {
+    data.appearance = { accent: values.accent as Appearance["accent"], density: values.density as Appearance["density"] };
+    commit("Saved the appearance", "[data-action='show-appearance']");
+  });
+});
 
 // ---------------------------------------------------------------- history
 
@@ -574,6 +599,9 @@ document.addEventListener("click", (event) => {
       if (container) (action === "add-suggestion" ? addSuggestion : ignoreSuggestion)(container);
       break;
     }
+    case "show-appearance":
+      openAppearance();
+      break;
     case "show-history":
       void openHistory();
       break;

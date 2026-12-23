@@ -12,7 +12,7 @@ const { group } = Astro.props;
 ---
 
 <!-- Rendered by the server and cloned from a <template> by the editor script; keep the data-* hooks in sync. -->
-<article data-group-id={group.id} class="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 editing:border-dashed">
+<article data-group-id={group.id} class="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 editing:border-dashed compact:gap-2 compact:p-3">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h3 data-field="title" class="font-semibold text-foreground">{group.title}</h3>
     <div class="hidden gap-1 editing:flex">

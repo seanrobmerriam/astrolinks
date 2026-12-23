@@ -1,6 +1,6 @@
 # Astrolinks
 
-A self-hosted start page for your homelab: your services, your bookmarks and your Docker host at a glance, in one dark, keyboard-friendly dashboard.
+A self-hosted start page for your homelab: your services, your bookmarks and your Docker host at a glance, in one keyboard-friendly dashboard, light or dark.
 
 ![The Astrolinks dashboard: Docker host stats along the top, a centered "Astrolinks" title with "10 of 12 services online", a grid of service cards with status badges, and four groups of bookmarks](docs/screenshot.png)
 
@@ -13,6 +13,7 @@ A self-hosted start page for your homelab: your services, your bookmarks and you
 - **Edit in the browser:** sign in, then click **Edit** to add, change or remove services and bookmarks, and drag them (or bookmark groups) into a new order, also by touch or keyboard. Changes are saved on the server, so every device sees the same dashboard.
 - **Plain YAML config:** everything lives in one readable file that you can also edit by hand. Comments and ordering survive saves from the dashboard.
 - **Live Docker stats:** running containers, CPU, memory, network traffic, images and host uptime along the top, refreshed every few seconds.
+- **Light, dark or system theme**, five accent colours and a compact layout.
 - **Works on any screen:** responsive from phones to desktops, usable with the keyboard alone, and it respects reduced-motion settings.
 
 ## Quick start with Docker Compose
@@ -152,6 +153,19 @@ Set `icon` on a service (in the editor or the file) to show an icon instead of t
 - **Accepted images:** SVG, PNG, WebP, ICO and JPEG, up to 512 KB. Icons are shown as images, so scripts inside an SVG never run.
 - **Mirrors:** set `ASTROLINKS_ICON_CDN` to use another copy of Dashboard Icons, for example `https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main`.
 - If an icon can't be loaded, the card keeps showing the first letter.
+
+### Appearance
+
+- **Light, dark or system:** the theme button next to **Edit** cycles through them. The choice is kept in each browser.
+- **Accent colour and density:** in edit mode, click **Appearance**. These are saved in the config, so every device shows the same:
+
+  ```yaml
+  appearance:
+    accent: amber        # amber, blue, green, violet or rose
+    density: compact     # comfortable (default) or compact
+  ```
+
+Every theme and accent meets WCAG AA contrast for text; a test checks this.
 
 ### Backups
 

@@ -3,13 +3,17 @@ import Container from "./layout/Container.astro";
 import DockerStats from "./DockerStats.astro";
 import EditButton from "./EditButton.astro";
 import Search from "./Search.astro";
+import ThemeToggle from "./ThemeToggle.astro";
 ---
 
 <header class="border-b border-border bg-surface">
   <Container class="flex flex-col gap-4 py-4">
     <div class="flex items-start gap-4 sm:gap-8">
       <DockerStats />
-      <EditButton />
+      <div class="flex shrink-0 items-start gap-2">
+        <ThemeToggle />
+        <EditButton />
+      </div>
     </div>
     <Search />
   </Container>

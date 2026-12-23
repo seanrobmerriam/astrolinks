@@ -1,9 +1,16 @@
 ---
+import { accents } from "../lib/schema";
 import { statusOptions } from "../lib/status";
 import Button from "./ui/Button.astro";
 import Dialog from "./ui/Dialog.astro";
 import Field from "./ui/Field.astro";
 import Icon from "./ui/Icon.astro";
+
+const accentOptions = accents.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) }));
+const densityOptions = [
+  { value: "comfortable", label: "Comfortable" },
+  { value: "compact", label: "Compact" },
+];
 
 // Rendered only for users who may edit (see src/lib/auth.ts).
 const canEdit = Boolean(Astro.locals.user);
@@ -53,6 +60,12 @@ const initialData = canEdit ? JSON.stringify(Astro.locals.dashboard).replace(/</
   <Field id="bookmark-label" name="label" label="Label" required placeholder="GitHub" />
   <Field id="bookmark-url" name="url" label="URL" type="url" required placeholder="https://github.com" />
   <Field id="bookmark-group" name="groupId" label="Group" options={[]} required />
+</Dialog>
+
+<Dialog id="appearance-dialog" title="Appearance" submitLabel="Save">
+  <p class="text-sm text-muted">Saved in the config, so every device shows the same. Light or dark is chosen per browser with the theme button.</p>
+  <Field id="appearance-accent" name="accent" label="Accent colour" options={accentOptions} required />
+  <Field id="appearance-density" name="density" label="Density" options={densityOptions} required />
 </Dialog>
 
 <Dialog id="history-dialog" title="Earlier versions" submitLabel="Close" hideCancel>

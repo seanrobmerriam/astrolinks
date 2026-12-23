@@ -18,7 +18,7 @@ const { bookmark } = Astro.props;
     href={bookmark.url}
     target="_blank"
     rel="noopener noreferrer"
-    class="group flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-sm text-sm text-muted transition-colors hover:text-primary"
+    class="group flex min-h-10 min-w-0 flex-1 compact:min-h-8 items-center gap-2 rounded-sm text-sm text-muted transition-colors hover:text-primary"
   >
     <span class="text-primary/60 transition-colors group-hover:text-primary" aria-hidden="true">›</span>
     <span data-field="label" class="truncate">{bookmark.label}</span>

@@ -8,7 +8,7 @@ const { class: className, ...attrs } = Astro.props;
 ---
 
 <main class:list={["pb-16", className]} {...attrs}>
-  <Container class="flex flex-col gap-12 sm:gap-16">
+  <Container class="flex flex-col gap-12 sm:gap-16 compact:gap-8 compact:sm:gap-10">
     <slot />
   </Container>
 </main>

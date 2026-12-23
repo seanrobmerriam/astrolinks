@@ -46,12 +46,24 @@ export interface SearchSettings {
   engine?: string;
 }
 
+export const accents = ["amber", "blue", "green", "violet", "rose"] as const;
+export const densities = ["comfortable", "compact"] as const;
+export type Accent = (typeof accents)[number];
+export type Density = (typeof densities)[number];
+
+/** Look of the dashboard on every device. Left out means amber and comfortable. */
+export interface Appearance {
+  accent?: Accent;
+  density?: Density;
+}
+
 export interface DashboardData {
   services: Service[];
   bookmarkGroups: BookmarkGroup[];
   search?: SearchSettings;
   /** Containers whose Docker-label suggestions were dismissed in the editor. */
   ignoredContainers?: string[];
+  appearance?: Appearance;
 }
 
 // Only http(s): anything else (javascript:, data:) would end up in an href.
@@ -153,6 +165,7 @@ const dashboardSchema = z.object({
   bookmarkGroups: z.array(bookmarkGroupSchema).default([]),
   search: searchSchema.optional(),
   ignoredContainers: z.array(z.string().trim().min(1).max(200)).max(1000).optional(),
+  appearance: z.object({ accent: z.enum(accents).optional(), density: z.enum(densities).optional() }).optional(),
 });
 
 /** Fills in missing ids and makes duplicates unique (`name`, `name-2`, …). */
@@ -177,10 +190,11 @@ export function parseDashboard(input: unknown): ParseResult {
     const issues = result.error.issues.slice(0, 5).map((issue) => `${formatPath(issue.path) || "config"}: ${issue.message}`);
     return { ok: false, error: issues.join("\n") };
   }
-  const { services, bookmarkGroups, search, ignoredContainers } = result.data;
+  const { services, bookmarkGroups, search, ignoredContainers, appearance } = result.data;
   return {
     ok: true,
     data: {
+      ...(appearance ? { appearance } : {}),
       ...(search ? { search } : {}),
       ...(ignoredContainers?.length ? { ignoredContainers: [...new Set(ignoredContainers)] } : {}),
       services: withIds(services, (s) => s.name),

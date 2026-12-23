@@ -17,12 +17,12 @@ const src = serviceIconUrl(service);
 <span
   data-service-icon
   data-icon={src ? "loading" : "none"}
-  class="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-raised transition-colors group-hover:bg-primary"
+  class="relative grid size-11 shrink-0 place-items-center overflow-hidden compact:size-9 rounded-md bg-surface-raised transition-colors group-hover:bg-primary"
   aria-hidden="true"
 >
   <span
     data-field="initial"
-    class="font-mono text-lg font-semibold text-primary transition-colors group-hover:text-primary-foreground in-data-[icon=loaded]:hidden"
+    class="font-mono text-lg font-semibold compact:text-base text-primary transition-colors group-hover:text-primary-foreground in-data-[icon=loaded]:hidden"
   >
     {service.name.charAt(0).toUpperCase()}
   </span>
@@ -34,6 +34,6 @@ const src = serviceIconUrl(service);
     decoding="async"
     width="32"
     height="32"
-    class="hidden size-7 object-contain in-data-[icon=loaded]:block"
+    class="hidden size-7 object-contain in-data-[icon=loaded]:block compact:size-6"
   />
 </span>

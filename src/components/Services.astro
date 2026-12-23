@@ -37,7 +37,7 @@ const placeholder: Service = { id: "", name: "", url: "http://localhost", descri
       </div>
     )
   }
-  <ul data-service-list class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
+  <ul data-service-list class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3 compact:grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] compact:gap-2">
     {services.map((service) => <ServiceCard service={service} result={health[service.id]} history={history[service.id]} {...sparkWindow} />)}
     <li data-add-tile class="hidden editing:grid">
       <button

@@ -1,0 +1,48 @@
+---
+import IconButton from "./ui/IconButton.astro";
+---
+
+<!-- Cycles System → Light → Dark; the choice is kept in this browser (localStorage). -->
+<IconButton data-theme-toggle label="Theme: system" class="size-11">
+  <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <g class="hidden in-data-[theme=system]:inline">
+      <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+      <path d="M8 20h8M12 16v4"></path>
+    </g>
+    <g class="hidden in-data-[theme=light]:inline">
+      <circle cx="12" cy="12" r="4"></circle>
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+    </g>
+    <g class="hidden in-data-[theme=dark]:inline">
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"></path>
+    </g>
+  </svg>
+</IconButton>
+
+<script>
+  const order = ["system", "light", "dark"] as const;
+  const names = { system: "system", light: "light", dark: "dark" };
+  const button = document.querySelector<HTMLButtonElement>("[data-theme-toggle]");
+
+  function label() {
+    const current = (document.documentElement.dataset.theme ?? "system") as (typeof order)[number];
+    const text = `Theme: ${names[current]}. Switch to ${names[order[(order.indexOf(current) + 1) % order.length]]}`;
+    button?.setAttribute("aria-label", text);
+    button?.setAttribute("title", text);
+  }
+
+  button?.addEventListener("click", () => {
+    const current = (document.documentElement.dataset.theme ?? "system") as (typeof order)[number];
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    try {
+      if (next === "system") localStorage.removeItem("astrolinks-theme");
+      else localStorage.setItem("astrolinks-theme", next);
+    } catch {
+      // Storage blocked: the theme still changes for this page.
+    }
+    (window as unknown as { astrolinksApplyTheme?: () => void }).astrolinksApplyTheme?.();
+    if (next !== "system" && !document.documentElement.dataset.theme) document.documentElement.dataset.theme = next;
+    label();
+  });
+  label();
+</script>
