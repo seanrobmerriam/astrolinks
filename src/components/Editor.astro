@@ -4,9 +4,13 @@ import Dialog from "./ui/Dialog.astro";
 import Field from "./ui/Field.astro";
 import Icon from "./ui/Icon.astro";
 
+// Rendered only for users who may edit (see src/lib/auth.ts).
+const canEdit = Boolean(Astro.locals.user);
 // Initial data for the editor script. "<" is escaped so a value can't close the <script>.
-const initialData = JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003c");
+const initialData = canEdit ? JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003c") : "";
 ---
+
+{canEdit && (<>
 
 <script type="application/json" id="dashboard-data" set:html={initialData} />
 
@@ -50,6 +54,9 @@ const initialData = JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003
   </button>
 </div>
 
+</>)}
+
 <script>
-  import "../scripts/editor";
+  // Only signed-in users get the editor markup, and only they download the editor.
+  if (document.getElementById("dashboard-data")) void import("../scripts/editor");
 </script>

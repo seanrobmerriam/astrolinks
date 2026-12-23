@@ -4,5 +4,9 @@ declare namespace App {
     dashboard: import("./lib/schema").DashboardData;
     /** Latest automatic check results, keyed by service id (see src/lib/health.ts). */
     health: Record<string, import("./lib/health").HealthResult>;
+    /** How editing is unlocked and who is signed in (see src/lib/auth.ts). */
+    auth: import("./lib/auth").AuthInfo;
+    /** The signed-in user, or null. Same as auth.user. */
+    user: string | null;
   }
 }

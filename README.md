@@ -8,7 +8,7 @@ A self-hosted start page for your homelab: your services, your bookmarks and you
 
 - **Services:** a card per app with its address, a short description and a live status badge (online, degraded or offline). Astrolinks checks each service's address every 30 seconds, even when nobody has the dashboard open.
 - **Bookmarks:** links sorted into groups.
-- **Edit in the browser:** click **Edit** to add, change or remove services and bookmarks, or to move a bookmark to another group. Changes are saved on the server, so every device sees the same dashboard.
+- **Edit in the browser:** sign in, then click **Edit** to add, change or remove services and bookmarks, or to move a bookmark to another group. Changes are saved on the server, so every device sees the same dashboard.
 - **Plain YAML config:** everything lives in one readable file that you can also edit by hand. Comments and ordering survive saves from the dashboard.
 - **Live Docker stats:** running containers, CPU, memory, network traffic, images and host uptime along the top, refreshed every few seconds.
 - **Works on any screen:** responsive from phones to desktops, usable with the keyboard alone, and it respects reduced-motion settings.
@@ -24,6 +24,14 @@ docker compose up -d
 ```
 
 Then open `http://<server-ip>:4321`.
+
+The dashboard starts **read-only**. To edit it in the browser, set a password (see [Signing in](#signing-in)):
+
+```sh
+docker compose run --rm astrolinks node scripts/hash-password.ts
+```
+
+Put the printed hash in `ASTROLINKS_PASSWORD_HASH` in `compose.yaml`, then run `docker compose up -d` again.
 
 [`compose.yaml`](compose.yaml) runs two containers:
 
@@ -56,6 +64,8 @@ HOST=0.0.0.0 bun run start
 
 Then open <http://localhost:4321>, or `http://<server-ip>:4321` from another device. Without `HOST=0.0.0.0` the server only accepts connections from the machine it runs on.
 
+To edit in the browser, run `bun run hash-password` and start the server with `ASTROLINKS_PASSWORD_HASH=<the hash>` (see [Signing in](#signing-in)).
+
 On first start, Astrolinks creates `config/astrolinks.yaml` with some example services and bookmarks for you to replace.
 
 Docker stats are read from `/var/run/docker.sock` by default, which needs a user allowed to use Docker. Without access, the stats bar says why it can't show stats, and the rest of the dashboard works normally.
@@ -67,6 +77,13 @@ Docker stats are read from `/var/run/docker.sock` by default, which needs a user
 | Variable            | Default                  | Purpose                                                       |
 | :------------------ | :----------------------- | :------------------------------------------------------------ |
 | `ASTROLINKS_CONFIG` | `config/astrolinks.yaml` | Path to the config file, relative to the directory you start the server in. In the Docker image: `/data/astrolinks.yaml`. |
+| `ASTROLINKS_PASSWORD_HASH` | | Password for editing, as printed by `bun run hash-password`. |
+| `ASTROLINKS_PASSWORD` | | Password for editing in plain text. Prefer `ASTROLINKS_PASSWORD_HASH`. |
+| `ASTROLINKS_SESSION_SECRET` | generated | Key that signs session cookies. When unset, one is generated and kept in `.session-secret` next to the config file. Changing it signs everyone out. |
+| `ASTROLINKS_AUTH_HEADER` | | Header with the signed-in user, set by an auth proxy, such as `Remote-User`. Needs `ASTROLINKS_TRUSTED_PROXIES`. |
+| `ASTROLINKS_TRUSTED_PROXIES` | | Comma-separated addresses (or IPv4 ranges like `172.16.0.0/12`) of the auth proxy. The header is ignored on requests from anywhere else. |
+| `ASTROLINKS_AUTH` | | `none` lets anyone edit, with no login (the behaviour before logins existed). |
+| `ASTROLINKS_PRIVATE` | `false` | `true` requires signing in to view the dashboard too. `/api/health` stays public for the container health check. |
 | `ASTROLINKS_CHECK_INTERVAL` | `30` | Seconds between automatic status checks (at least 5). |
 | `DOCKER_HOST`       | `unix:///var/run/docker.sock` | Where to read Docker stats: a socket (`unix:///path`) or a TCP address (`tcp://host:port`, such as the socket proxy). TLS connections aren't supported. |
 | `HOST`              | `localhost`              | Address to listen on. Use `0.0.0.0` to allow other devices. The Docker image uses `0.0.0.0`. |
@@ -139,11 +156,35 @@ Hover over a badge to see the details, such as `HTTP 200 in 84 ms` or `no respon
 
 The server checks Docker at most once every few seconds, however many people have the dashboard open, and the page stops refreshing while its tab is in the background. If Docker can't be reached, the stats bar explains why, and the dashboard keeps working.
 
+## Signing in
+
+**Breaking change:** Astrolinks used to let anyone who could reach it edit the dashboard. Now editing needs a login, and with no login configured the dashboard is read-only. Pick one:
+
+| Mode | Settings | What happens |
+| :-- | :-- | :-- |
+| Password | `ASTROLINKS_PASSWORD_HASH` (or `ASTROLINKS_PASSWORD`) | **Sign in** asks for the password. You stay signed in for 30 days on that browser. **Sign out** is next to **Done** in edit mode. |
+| Auth proxy | `ASTROLINKS_AUTH_HEADER` and `ASTROLINKS_TRUSTED_PROXIES` | Authelia, Authentik, oauth2-proxy and similar sign you in and pass your user name in a header. Astrolinks believes that header only on requests from the listed proxy addresses, so nobody can fake it by talking to port 4321 directly. Can be combined with a password. |
+| No login | `ASTROLINKS_AUTH=none` | Anyone who can reach the dashboard can edit it, as before. A warning is logged at startup. |
+
+To create a password hash:
+
+```sh
+bun run hash-password                                          # from a checkout
+docker compose run --rm astrolinks node scripts/hash-password.ts   # with Docker
+```
+
+The hash has no `$` signs, so it can go into `compose.yaml` as it is.
+
+- **Sessions** are signed cookies (`HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS). Changing the password or `ASTROLINKS_SESSION_SECRET` signs everyone out.
+- **Wrong passwords:** after 5 wrong tries in a minute from one address, sign-in is refused for the rest of that minute.
+- **HTTPS:** plain HTTP is fine on your home network. If someone signs in over plain HTTP from outside it, the server logs a warning, because the password could be read on the way.
+- **Private dashboards:** with `ASTROLINKS_PRIVATE=true`, visitors who aren't signed in see only a sign-in page, and the API answers `401`.
+
 ## Security
 
-Astrolinks has no login: **anyone who can reach it can edit it.** Keep it on your home network, or put it behind a reverse proxy that requires authentication, such as Authelia, Authentik or your proxy's basic auth.
+Only signed-in users can change the dashboard. Every request that changes something must come from the dashboard's own page (requests from other sites are refused) and carry a valid session or trusted proxy header.
 
-Status checks send requests from the Astrolinks server to the URLs in your config. Anyone who can edit the dashboard can therefore find out which addresses that server can reach. This is one more reason to keep the dashboard private.
+Status checks send requests from the Astrolinks server to the URLs in your config. Anyone who can edit the dashboard can therefore find out which addresses that server can reach. Give edit access only to people you trust, and use `ASTROLINKS_PRIVATE=true` if the dashboard is reachable from outside your network.
 
 Avoid mounting the Docker socket straight into the Astrolinks container. Full socket access can control every container on the host, which effectively means root. Use the read-only proxy from `compose.yaml` instead.
 
@@ -160,6 +201,9 @@ bun dev   # http://localhost:4321, reloads as you edit
 | `bun run build` | Build the production server into `dist/`.                       |
 | `bun run start` | Run the built server (`dist/server/entry.mjs`).                 |
 | `bun preview`   | Preview the production build locally.                           |
+| `bun run test`  | Run the tests (Vitest).                                         |
+| `bun run check` | Type-check the project (`astro check`).                         |
+| `bun run hash-password` | Print a password hash for `ASTROLINKS_PASSWORD_HASH`.   |
 | `bun astro ...` | Run Astro CLI commands, such as `bun astro check`.              |
 | `docker compose up -d --build` | Build the image and run it with the Docker proxy. |
 
@@ -173,8 +217,8 @@ src/
 ├── data/           Starter content for new config files
 ├── layouts/        The HTML page shell
 ├── lib/            Config schema and YAML file handling, service status checks, the Docker stats client, shared helpers
-├── middleware.ts   Loads the config for each page request
-├── pages/          index.astro, and api/config.ts for saving changes
+├── middleware.ts   Works out who is signed in, guards the write API, and loads the config for each page request
+├── pages/          index.astro, signin.astro (private dashboards), and api/ routes (config, login, logout, status, docker)
 ├── scripts/        Browser code for edit mode, live service status and the stats bar
 └── styles/         Design tokens (colors, fonts, radii) and global styles
 ```

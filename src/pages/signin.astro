@@ -1,0 +1,11 @@
+---
+import Layout from "../layouts/Layout.astro";
+import SignInPage from "../components/SignInPage.astro";
+
+// Shown instead of the dashboard when ASTROLINKS_PRIVATE is on and nobody is signed in.
+if (Astro.locals.user || !Astro.locals.auth) return Astro.redirect("/");
+---
+
+<Layout title="Sign in · Astrolinks">
+  <SignInPage />
+</Layout>

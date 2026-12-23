@@ -12,7 +12,8 @@
     "start": "node ./dist/server/entry.mjs",
     "astro": "astro",
     "test": "vitest run",
-    "check": "astro check"
+    "check": "astro check",
+    "hash-password": "node scripts/hash-password.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.14",

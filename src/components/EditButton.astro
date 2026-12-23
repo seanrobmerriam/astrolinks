@@ -1,9 +1,68 @@
 ---
 import Button from "./ui/Button.astro";
+import Dialog from "./ui/Dialog.astro";
+import Field from "./ui/Field.astro";
 import Icon from "./ui/Icon.astro";
+
+// Signed in (or no login needed): Edit, plus Sign out in edit mode.
+// Password set but signed out: Sign in. Otherwise: an explanation.
+const { mode, user, session } = Astro.locals.auth;
+const canSignIn = mode === "password";
 ---
 
-<Button variant="outline" class="shrink-0" data-action="toggle-edit">
-  <Icon name="pencil" />
-  <span data-field="edit-label">Edit</span>
-</Button>
+<div class="flex shrink-0 gap-2">
+  {
+    user ? (
+      <>
+        {session && (
+          <Button variant="outline" class="hidden editing:inline-flex" data-action="sign-out">
+            Sign out
+          </Button>
+        )}
+        <Button variant="outline" data-action="toggle-edit">
+          <Icon name="pencil" />
+          <span data-field="edit-label">Edit</span>
+        </Button>
+      </>
+    ) : canSignIn ? (
+      <Button variant="outline" data-action="sign-in">
+        <Icon name="pencil" />
+        Sign in
+      </Button>
+    ) : (
+      <Button variant="outline" data-action="editing-help">
+        <Icon name="pencil" />
+        Edit
+      </Button>
+    )
+  }
+</div>
+
+{
+  canSignIn && (
+    <Dialog id="sign-in-dialog" title="Sign in to edit" submitLabel="Sign in">
+      <Field id="sign-in-password" name="password" label="Password" type="password" required autocomplete="current-password" />
+      <p data-field="sign-in-error" role="alert" class="text-sm text-danger empty:hidden" />
+    </Dialog>
+  )
+}
+
+{
+  !user && !canSignIn && (
+    <Dialog id="editing-help-dialog" title="Editing is turned off" submitLabel="Got it" hideCancel>
+      {mode === "proxy" ? (
+        <p class="text-sm text-muted">Sign in through the login page in front of Astrolinks to edit the dashboard.</p>
+      ) : (
+        <p class="text-sm text-muted">
+          To edit in the browser, set a password on the server: run <code class="font-mono text-foreground">bun run hash-password</code> and put
+          the result in <code class="font-mono text-foreground">ASTROLINKS_PASSWORD_HASH</code>. The README explains this and the other login options.
+          You can still edit the config file by hand.
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
+<script>
+  import "../scripts/auth";
+</script>

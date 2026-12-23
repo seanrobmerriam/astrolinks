@@ -5,6 +5,7 @@
 // client never duplicates the components' class lists.
 import { createId } from "../lib/id";
 import type { Bookmark, BookmarkGroup, DashboardData, Service, ServiceStatus } from "../lib/schema";
+import { requestSignIn } from "./auth";
 import { applyHealth, refreshHealth } from "./health";
 
 const root = document.documentElement;
@@ -125,6 +126,8 @@ async function save(snapshot: DashboardData): Promise<DashboardData> {
     throw new Error("The server could not be reached.");
   }
   const body = await response.json().catch(() => null);
+  // The session expired or was signed out elsewhere: keep the change, sign in again, and retry.
+  if (response.status === 401 && (await requestSignIn())) return save(snapshot);
   if (!response.ok) throw new Error(body?.error ?? `The server answered ${response.status}.`);
   return body as DashboardData;
 }
