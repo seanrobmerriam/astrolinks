@@ -315,3 +315,11 @@ describe("backups", () => {
     await expect(restoreBackup("astrolinks.2020-01-01T00-00-00.000Z.yaml")).rejects.toThrow(/is not valid YAML/);
   });
 });
+
+describe("first run", () => {
+  it("copes with several requests creating the file at once", async () => {
+    const results = await Promise.all([readVersionedConfig(), readVersionedConfig(), readVersionedConfig()]);
+    expect(new Set(results.map((r) => r.version)).size).toBe(1);
+    expect(results[0].version).toBe(versionOf(await read()));
+  });
+});

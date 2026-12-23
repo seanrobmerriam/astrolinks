@@ -38,9 +38,15 @@ export interface BookmarkGroup {
   links: Bookmark[];
 }
 
+export interface SearchSettings {
+  /** Web search used when nothing on the dashboard matches, with {query} for the search words. */
+  engine?: string;
+}
+
 export interface DashboardData {
   services: Service[];
   bookmarkGroups: BookmarkGroup[];
+  search?: SearchSettings;
 }
 
 // Only http(s): anything else (javascript:, data:) would end up in an href.
@@ -124,9 +130,16 @@ const bookmarkGroupSchema = z.object({
   links: z.array(bookmarkSchema).default([]),
 });
 
+const searchSchema = z.object({
+  engine: httpUrl
+    .refine((value) => value.includes("{query}"), "must contain {query} where the search words go, e.g. https://duckduckgo.com/?q={query}")
+    .optional(),
+});
+
 const dashboardSchema = z.object({
   services: z.array(serviceSchema).default([]),
   bookmarkGroups: z.array(bookmarkGroupSchema).default([]),
+  search: searchSchema.optional(),
 });
 
 function slugify(value: string) {
@@ -163,10 +176,11 @@ export function parseDashboard(input: unknown): ParseResult {
     const issues = result.error.issues.slice(0, 5).map((issue) => `${formatPath(issue.path) || "config"}: ${issue.message}`);
     return { ok: false, error: issues.join("\n") };
   }
-  const { services, bookmarkGroups } = result.data;
+  const { services, bookmarkGroups, search } = result.data;
   return {
     ok: true,
     data: {
+      ...(search ? { search } : {}),
       services: withIds(services, (s) => s.name),
       bookmarkGroups: withIds(bookmarkGroups, (g) => g.title).map((group) => ({
         ...group,

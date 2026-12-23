@@ -114,6 +114,8 @@ function render() {
 
   applyHealth(); // badges and the "n of m online" count
   refreshIcons();
+  // Lets the search apply its filter to the redrawn cards.
+  document.dispatchEvent(new CustomEvent("dashboard:rendered"));
   query("#services [data-section-meta]").textContent = `${data.services.length} total`;
   query("#bookmarks [data-section-meta]").textContent = `${data.bookmarkGroups.length} groups`;
 }

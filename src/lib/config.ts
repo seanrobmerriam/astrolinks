@@ -254,7 +254,15 @@ export class ConflictError extends Error {
 export async function readVersionedConfig(): Promise<VersionedConfig> {
   const file = configPath();
   const text = await readText(file);
-  if (text === null) return writeQueued(defaultDashboard(), NO_FILE_VERSION);
+  if (text === null) {
+    try {
+      return await writeQueued(defaultDashboard(), NO_FILE_VERSION);
+    } catch (error) {
+      // Another request created the file first; use that one.
+      if (error instanceof ConflictError) return error.current;
+      throw error;
+    }
+  }
   return { data: parseText(text, file).data, version: versionOf(text) };
 }
 
