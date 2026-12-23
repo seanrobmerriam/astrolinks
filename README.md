@@ -177,6 +177,7 @@ Every 30 seconds (`ASTROLINKS_CHECK_INTERVAL`), Astrolinks sends a request to ea
 
 Hover over a badge to see the details, such as `HTTP 200 in 84 ms` or `no response: connection refused`.
 
+- **History:** under each checked service's address, a small line shows its response times over the last hour (120 checks), with offline checks marked in red, and its uptime over that time, such as `99.2% · 1 h`. The history is kept in `history.json` next to the config, so it survives restarts. Changing a service's URL starts a fresh history.
 - **One dropped request isn't an outage.** A service that was up is shown as offline only after two failed checks in a row; in between, its badge keeps its status and the details say the last check failed.
 - **Check options:** `checkUrl` probes a different address than the one the card opens (such as a `/health` endpoint), `expectStatus` lists the HTTP codes that count as up (anything else is Offline, and the default rules above no longer apply), and `timeoutMs` changes the 5 second limit. All three are optional and can only be set in the config file; the editor keeps them when you change other settings.
 

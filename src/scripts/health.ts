@@ -1,8 +1,49 @@
-// Keeps service status badges and the "n of m services online" count current
-// by polling /api/status. The editor script also uses applyHealth() after it
+// Keeps service status badges, the "n of m services online" count and the
+// response-time sparklines current by polling /api/status and /api/status/history. The editor script also uses applyHealth() after it
 // redraws cards, and refreshHealth() after a save adds or changes a service.
 import type { ServiceStatus } from "../lib/schema";
+import { sparkline, spanText, SPARK_HEIGHT, uptimeText, type Point } from "../lib/sparkline";
 import { displayStatus, statusBadgeBase, statusDotBase, statusStyles, type CheckResult } from "../lib/status";
+
+interface HistoryResponse {
+  history: Record<string, { points: Point[]; uptimePercent: number; averageLatencyMs: number | null; spanMs: number }>;
+  now: number;
+  windowMs: number;
+  gapMs: number;
+}
+
+let history: HistoryResponse | null = null;
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Redraws each card's sparkline and uptime from the latest history. */
+function applyHistory() {
+  if (!history) return;
+  const { now, windowMs, gapMs } = history;
+  for (const item of document.querySelectorAll<HTMLElement>("[data-service-list] li[data-id]")) {
+    const box = item.querySelector<HTMLElement>("[data-history]");
+    if (!box) continue;
+    const entry = item.dataset.check === "false" ? undefined : history.history[item.dataset.id ?? ""];
+    box.hidden = !entry;
+    if (!entry) continue;
+    const shape = sparkline(entry.points, now, windowMs, gapMs);
+    box.querySelector("[data-spark-line]")!.setAttribute("d", shape.line);
+    box.querySelector("[data-spark-offline]")!.replaceChildren(
+      ...shape.offline.map((x) => {
+        const bar = document.createElementNS(SVG_NS, "rect");
+        bar.setAttribute("x", String(x - 0.75));
+        bar.setAttribute("y", "0");
+        bar.setAttribute("width", "1.5");
+        bar.setAttribute("height", String(SPARK_HEIGHT));
+        bar.setAttribute("fill", "currentColor");
+        return bar;
+      }),
+    );
+    const span = spanText(entry.spanMs, windowMs);
+    box.querySelector("[data-field='uptime']")!.textContent = `${uptimeText(entry.uptimePercent)} · ${span}`;
+    box.querySelector("[data-field='history-summary']")!.textContent =
+      `Up ${uptimeText(entry.uptimePercent)} of the last ${span}${entry.averageLatencyMs === null ? "" : `, ${entry.averageLatencyMs} ms on average`}`;
+  }
+}
 
 const DEFAULT_INTERVAL_MS = 30_000;
 
@@ -35,13 +76,18 @@ export function applyHealth() {
   const totalCount = document.querySelector("[data-field='total-count']");
   if (onlineCount) onlineCount.textContent = String(online);
   if (totalCount) totalCount.textContent = String(items.length);
+  applyHistory();
 }
 
 /** Fetches the latest results now, then keeps polling while the page is visible. */
 export async function refreshHealth() {
   window.clearTimeout(timer);
   try {
-    const response = await fetch("/api/status", { cache: "no-store" });
+    const [response, historyResponse] = await Promise.all([
+      fetch("/api/status", { cache: "no-store" }),
+      fetch("/api/status/history", { cache: "no-store" }).catch(() => null),
+    ]);
+    if (historyResponse?.ok) history = (await historyResponse.json()) as HistoryResponse;
     if (response.ok) {
       const body = (await response.json()) as { results: Record<string, CheckResult>; intervalMs?: number };
       results = body.results;

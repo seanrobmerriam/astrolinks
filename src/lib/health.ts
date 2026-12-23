@@ -138,7 +138,7 @@ export function checkOnce(spec: CheckSpec): Promise<HealthResult> {
 }
 
 interface CheckState {
-  /** What the dashboard shows; lags behind `raw` while a failure is being confirmed. */
+  /** What the dashboard shows; lags behind the latest check while a failure is being confirmed. */
   shown: HealthResult;
   /** Consecutive failed checks. */
   failures: number;
@@ -147,10 +147,12 @@ interface CheckState {
 const states = new Map<string, CheckState>();
 let running: Promise<void> | null = null;
 let lastRunAt = 0;
-const listeners = new Set<(services: Service[], raw: Map<string, HealthResult>) => void>();
+/** Receives each round's undamped results by service id, plus each checked service's check key. */
+export type RoundListener = (services: Service[], results: Record<string, HealthResult>, keys: Record<string, string>) => void;
+const listeners = new Set<RoundListener>();
 
-/** Called after every round of checks with each spec key's raw result (used by the history). */
-export function onChecksDone(listener: (services: Service[], raw: Map<string, HealthResult>) => void) {
+/** Called after every round of checks (used by the response-time history). */
+export function onChecksDone(listener: RoundListener) {
   listeners.add(listener);
 }
 
@@ -208,7 +210,24 @@ async function runChecks(services: Service[]) {
   // Forget checks that are no longer in the config.
   for (const key of states.keys()) if (!specs.has(key)) states.delete(key);
   lastRunAt = Date.now();
-  for (const listener of listeners) listener(services, raw);
+  if (listeners.size > 0) {
+    const results: Record<string, HealthResult> = {};
+    const keys: Record<string, string> = {};
+    for (const service of services) {
+      if (!service.check) continue;
+      const key = specKey(specOf(service));
+      const result = containerStopped(service, containerStates) ?? raw.get(key);
+      keys[service.id] = key;
+      if (result) results[service.id] = result;
+    }
+    for (const listener of listeners) {
+      try {
+        listener(services, results, keys);
+      } catch (error) {
+        console.error("Astrolinks: a status listener failed:", error);
+      }
+    }
+  }
 }
 
 function start(services: Service[]): Promise<void> {

@@ -2,6 +2,7 @@ import { defineMiddleware } from "astro:middleware";
 import { authSettings, logAuthModeOnce, resolveUser } from "./lib/auth";
 import { ConfigError, readConfig, readVersionedConfig } from "./lib/config";
 import { getServiceHealth, startScheduler } from "./lib/health";
+import { getHistory, startHistory } from "./lib/history";
 import { json } from "./lib/http";
 
 /** API paths that work without signing in, even on a private dashboard. */
@@ -29,7 +30,8 @@ function sameOrigin(request: Request, url: URL): boolean {
 // it shows the cached results, and the browser fetches fresh ones.
 export const onRequest = defineMiddleware(async (context, next) => {
   logAuthModeOnce();
-  // The first request starts the background status checks (once per process).
+  // The first request starts the background status checks and their history (once per process).
+  startHistory();
   startScheduler(async () => (await readConfig()).services);
 
   const { request, url } = context;
@@ -68,6 +70,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.dashboard = data;
     context.locals.configVersion = version;
     context.locals.health = await getServiceHealth(context.locals.dashboard.services);
+    context.locals.history = await getHistory(context.locals.dashboard.services);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     return new Response(`Astrolinks could not load its config.\n\n${error.message}\n\nFix the problem above and reload this page.\n`, {

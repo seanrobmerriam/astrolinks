@@ -1,20 +1,26 @@
 ---
 import type { Service } from "../../lib/schema";
 import { peekDockerContainers } from "../../lib/docker";
+import type { HistorySummary } from "../../lib/history";
 import { containerLine } from "../../lib/stats-format";
 import { displayStatus, type CheckResult } from "../../lib/status";
 import Icon from "./Icon.astro";
 import IconButton from "./IconButton.astro";
 import ServiceIcon from "./ServiceIcon.astro";
+import Sparkline from "./Sparkline.astro";
 import StatusBadge from "./StatusBadge.astro";
 
 interface Props {
   service: Service;
   /** Latest automatic check result, if the service has checks on and has been checked. */
   result?: CheckResult;
+  /** Recent check results for the sparkline. */
+  history?: HistorySummary;
+  windowMs: number;
+  gapMs: number;
 }
 
-const { service, result } = Astro.props;
+const { service, result, history, windowMs, gapMs } = Astro.props;
 const shown = displayStatus(service, result);
 
 // Filled in by scripts/stats.ts; the first render uses the latest cached figures.
@@ -51,6 +57,7 @@ function hostOf(url: string) {
       </span>
       <span data-field="description" class="truncate text-sm text-muted">{service.description}</span>
       <span data-field="host" class="truncate font-mono text-xs text-muted/80">{hostOf(service.url)}</span>
+      <Sparkline history={service.check ? history : undefined} windowMs={windowMs} gapMs={gapMs} />
       <span data-field="container-stats" hidden={!service.container} class="truncate font-mono text-xs text-muted">{containerText}</span>
     </span>
   </a>

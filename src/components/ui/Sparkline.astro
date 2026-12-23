@@ -1,0 +1,34 @@
+---
+import { sparkline, spanText, SPARK_HEIGHT, SPARK_WIDTH, uptimeText, type Point } from "../../lib/sparkline";
+
+interface Props {
+  /** Undefined hides the sparkline (no history yet, or checks are off). */
+  history?: { points: Point[]; uptimePercent: number; averageLatencyMs: number | null; spanMs: number };
+  windowMs: number;
+  gapMs: number;
+}
+
+const { history, windowMs, gapMs } = Astro.props;
+const shape = history ? sparkline(history.points, Date.now(), windowMs, gapMs) : { line: "", offline: [] };
+const span = history ? spanText(history.spanMs, windowMs) : "";
+const summary = history
+  ? `Up ${uptimeText(history.uptimePercent)} of the last ${span}${history.averageLatencyMs === null ? "" : `, ${history.averageLatencyMs} ms on average`}`
+  : "";
+---
+
+<!-- Updated in the browser by scripts/health.ts; keep the data-* hooks in sync. -->
+<span data-history hidden={!history} class="flex items-center gap-2 font-mono text-xs text-muted">
+  <svg
+    viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
+    class="h-6 w-24 shrink-0 overflow-visible"
+    aria-hidden="true"
+    preserveAspectRatio="none"
+  >
+    <path data-spark-line d={shape.line} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" class="text-primary" />
+    <g data-spark-offline class="text-danger">
+      {shape.offline.map((x) => <rect x={x - 0.75} y="0" width="1.5" height={SPARK_HEIGHT} fill="currentColor" />)}
+    </g>
+  </svg>
+  <span data-field="uptime" aria-hidden="true">{history ? `${uptimeText(history.uptimePercent)} · ${span}` : ""}</span>
+  <span data-field="history-summary" class="sr-only">{summary}</span>
+</span>
