@@ -2,6 +2,7 @@
 import type { Bookmark } from "../../lib/schema";
 import Icon from "./Icon.astro";
 import IconButton from "./IconButton.astro";
+import ReorderControls from "./ReorderControls.astro";
 
 interface Props {
   bookmark: Bookmark;
@@ -11,7 +12,7 @@ const { bookmark } = Astro.props;
 ---
 
 <!-- Rendered by the server and cloned from a <template> by the editor script; keep the data-* hooks in sync. -->
-<li data-id={bookmark.id} class="flex items-center gap-1">
+<li data-id={bookmark.id} class="flex flex-wrap items-center gap-1 editing:py-1">
   <a
     data-bookmark-link
     href={bookmark.url}
@@ -22,7 +23,8 @@ const { bookmark } = Astro.props;
     <span class="text-primary/60 transition-colors group-hover:text-primary" aria-hidden="true">›</span>
     <span data-field="label" class="truncate">{bookmark.label}</span>
   </a>
-  <div class="hidden gap-1 editing:flex">
+  <div class="hidden flex-wrap gap-1 editing:flex">
+    <ReorderControls kind="bookmark" label={bookmark.label} />
     <IconButton data-action="edit-bookmark" label={`Edit ${bookmark.label}`}>
       <Icon name="pencil" />
     </IconButton>

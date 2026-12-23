@@ -10,7 +10,7 @@ A self-hosted start page for your homelab: your services, your bookmarks and you
 - **Services:** a card per app with its address, a short description and a live status badge (online, degraded or offline). Astrolinks checks each service's address every 30 seconds, even when nobody has the dashboard open.
 - **Bookmarks:** links sorted into groups.
 - **Search and launcher:** press `/` (or `Ctrl+K` / `Cmd+K`) and type to filter services and bookmarks, use the arrow keys to pick one, and `Enter` to open it.
-- **Edit in the browser:** sign in, then click **Edit** to add, change or remove services and bookmarks, or to move a bookmark to another group. Changes are saved on the server, so every device sees the same dashboard.
+- **Edit in the browser:** sign in, then click **Edit** to add, change or remove services and bookmarks, and drag them (or bookmark groups) into a new order, also by touch or keyboard. Changes are saved on the server, so every device sees the same dashboard.
 - **Plain YAML config:** everything lives in one readable file that you can also edit by hand. Comments and ordering survive saves from the dashboard.
 - **Live Docker stats:** running containers, CPU, memory, network traffic, images and host uptime along the top, refreshed every few seconds.
 - **Works on any screen:** responsive from phones to desktops, usable with the keyboard alone, and it respects reduced-motion settings.
@@ -132,6 +132,7 @@ bookmarkGroups:
   search:
     engine: https://duckduckgo.com/?q={query}
   ```
+- **Reordering:** in edit mode, drag an item by its grip handle, use its **Move up** / **Move down** buttons, or focus the handle and press `Space`, the arrow keys (`←` / `→` move a bookmark to the previous or next group), and `Space` again (`Esc` cancels). Comments stay with items that are reordered; a bookmark moved to another group loses the comments it had in the file.
 - After editing the file by hand, reload the page to see your changes. An editor tab that was open before your hand edit can't overwrite it: its next save is refused and the tab reloads the current dashboard. The same happens when two devices edit at once.
 - If the file has a mistake, the dashboard shows exactly what's wrong (for example `services[0].url: must be a full URL starting with http:// or https://`) instead of loading. It also refuses to save until the file is fixed, so your hand edits are never overwritten.
 - `config/` is git-ignored because it holds your own data.

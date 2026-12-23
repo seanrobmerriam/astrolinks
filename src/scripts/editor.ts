@@ -10,6 +10,7 @@ import { previewIconUrl, serviceIconUrl } from "../lib/icon-url";
 import { slugify, uniqueId } from "../lib/slug";
 import { applyHealth, refreshHealth } from "./health";
 import { refreshIcons } from "./icons";
+import { initReorder } from "./reorder";
 
 const root = document.documentElement;
 const dataElement = document.getElementById("dashboard-data")!;
@@ -48,6 +49,18 @@ function setLabel(scope: ParentNode, action: string, label: string) {
   const el = scope.querySelector(`[data-action="${action}"]`);
   el?.setAttribute("aria-label", label);
   el?.setAttribute("title", label);
+}
+
+/** Updates the accessible names of an item's move controls. */
+function setMoveLabels(scope: ParentNode, kind: string, name: string) {
+  const handle = scope.querySelector(`[data-drag-handle="${kind}"]`);
+  handle?.setAttribute("aria-label", `Move ${name}`);
+  handle?.setAttribute("title", `Drag to move ${name}`);
+  for (const direction of ["up", "down"]) {
+    const button = scope.querySelector(`[data-action="move-${direction}"][data-kind="${kind}"]`);
+    button?.setAttribute("aria-label", `Move ${name} ${direction}`);
+    button?.setAttribute("title", `Move ${name} ${direction}`);
+  }
 }
 
 function hostOf(url: string) {
@@ -89,6 +102,7 @@ function renderService(service: Service): HTMLElement {
   item.dataset.check = String(service.check);
   item.dataset.manualStatus = service.status;
 
+  setMoveLabels(item, "service", service.name);
   setLabel(item, "edit-service", `Edit ${service.name}`);
   setLabel(item, "remove-service", `Remove ${service.name}`);
   return item;
@@ -99,6 +113,7 @@ function renderBookmark(bookmark: Bookmark): HTMLElement {
   item.dataset.id = bookmark.id;
   query<HTMLAnchorElement>("[data-bookmark-link]", item).href = bookmark.url;
   setText(item, "label", bookmark.label);
+  setMoveLabels(item, "bookmark", bookmark.label);
   setLabel(item, "edit-bookmark", `Edit ${bookmark.label}`);
   setLabel(item, "remove-bookmark", `Remove ${bookmark.label}`);
   return item;
@@ -109,6 +124,7 @@ function renderGroup(group: BookmarkGroup): HTMLElement {
   card.dataset.groupId = group.id;
   setText(card, "title", group.title);
   setLabel(card, "add-bookmark", `Add bookmark to ${group.title}`);
+  setMoveLabels(card, "group", group.title);
   query("[data-bookmark-list]", card).replaceChildren(...group.links.map(renderBookmark));
   return card;
 }
@@ -605,4 +621,35 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && root.hasAttribute("data-editing") && !document.querySelector("dialog[open]")) {
     setEditing(false);
   }
+});
+
+// ---------------------------------------------------------------- reordering
+
+initReorder({
+  announce,
+  apply(kind, order, message, focusSelector) {
+    if (kind === "service") {
+      const byId = new Map(data.services.map((s) => [s.id, s]));
+      data.services = order.map((entry) => byId.get(entry.id)).filter((s): s is Service => Boolean(s));
+    } else if (kind === "group") {
+      const byId = new Map(data.bookmarkGroups.map((g) => [g.id, g]));
+      data.bookmarkGroups = order.map((entry) => byId.get(entry.id)).filter((g): g is BookmarkGroup => Boolean(g));
+    } else {
+      const byKey = new Map(data.bookmarkGroups.flatMap((g) => g.links.map((l) => [`${g.id}/${l.id}`, l] as const)));
+      for (const group of data.bookmarkGroups) {
+        const taken = new Set<string>();
+        group.links = order
+          .filter((entry) => entry.groupId === group.id)
+          .map((entry) => byKey.get(`${entry.fromGroup}/${entry.id}`))
+          .filter((l): l is Bookmark => Boolean(l))
+          .map((link) => {
+            // A bookmark moved into a group that already has its id gets a new one.
+            const id = uniqueId(link.id, taken);
+            taken.add(id);
+            return id === link.id ? link : { ...link, id };
+          });
+      }
+    }
+    commit(message, focusSelector);
+  },
 });

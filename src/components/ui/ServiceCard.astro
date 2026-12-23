@@ -6,6 +6,7 @@ import { containerLine } from "../../lib/stats-format";
 import { displayStatus, type CheckResult } from "../../lib/status";
 import Icon from "./Icon.astro";
 import IconButton from "./IconButton.astro";
+import ReorderControls from "./ReorderControls.astro";
 import ServiceIcon from "./ServiceIcon.astro";
 import Sparkline from "./Sparkline.astro";
 import StatusBadge from "./StatusBadge.astro";
@@ -61,7 +62,8 @@ function hostOf(url: string) {
       <span data-field="container-stats" hidden={!service.container} class="truncate font-mono text-xs text-muted">{containerText}</span>
     </span>
   </a>
-  <div class="absolute top-3 right-3 hidden gap-1 editing:flex">
+  <div class="absolute top-3 right-3 hidden max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-1 editing:flex">
+    <ReorderControls kind="service" label={service.name} />
     <IconButton data-action="edit-service" label={`Edit ${service.name}`}>
       <Icon name="pencil" />
     </IconButton>

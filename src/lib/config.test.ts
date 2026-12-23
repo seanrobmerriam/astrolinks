@@ -323,3 +323,48 @@ describe("first run", () => {
     expect(results[0].version).toBe(versionOf(await read()));
   });
 });
+
+describe("reordering", () => {
+  const TWO_GROUPS = `bookmarkGroups:
+  # First group
+  - id: a
+    title: A
+    links:
+      # docs comment
+      - id: docs
+        label: Docs
+        url: https://docs.dev
+      # news comment
+      - id: news
+        label: News
+        url: https://news.dev
+  # Second group
+  - id: b
+    title: B
+    links: []
+`;
+
+  it("keeps comments when groups and bookmarks are reordered", async () => {
+    await writeFile(file, TWO_GROUPS);
+    const data = await readConfig();
+    data.bookmarkGroups.reverse();
+    data.bookmarkGroups[1].links.reverse();
+    await writeConfig(data);
+    const text = await read();
+    expect(text.indexOf("# Second group")).toBeLessThan(text.indexOf("# First group"));
+    expect(text.indexOf("# news comment")).toBeLessThan(text.indexOf("# docs comment"));
+    expect(text).toMatch(/# news comment\n\s+- id: news/);
+  });
+
+  it("moves a bookmark to another group, without its comment", async () => {
+    await writeFile(file, TWO_GROUPS);
+    const data = await readConfig();
+    const [docs] = data.bookmarkGroups[0].links.splice(0, 1);
+    data.bookmarkGroups[1].links.push(docs);
+    await writeConfig(data);
+    const stored = await readConfig();
+    expect(stored.bookmarkGroups[1].links.map((l) => l.id)).toEqual(["docs"]);
+    // The comment belonged to the entry in the first group; the moved entry is a new one.
+    expect(await read()).not.toContain("# docs comment");
+  });
+});
