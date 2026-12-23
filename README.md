@@ -6,7 +6,7 @@ A self-hosted start page for your homelab: your services, your bookmarks and you
 
 ## Features
 
-- **Services:** a card per app with its address, a short description and a live status badge (online, degraded or offline). Astrolinks checks each service's address every 30 seconds.
+- **Services:** a card per app with its address, a short description and a live status badge (online, degraded or offline). Astrolinks checks each service's address every 30 seconds, even when nobody has the dashboard open.
 - **Bookmarks:** links sorted into groups.
 - **Edit in the browser:** click **Edit** to add, change or remove services and bookmarks, or to move a bookmark to another group. Changes are saved on the server, so every device sees the same dashboard.
 - **Plain YAML config:** everything lives in one readable file that you can also edit by hand. Comments and ordering survive saves from the dashboard.
@@ -67,6 +67,7 @@ Docker stats are read from `/var/run/docker.sock` by default, which needs a user
 | Variable            | Default                  | Purpose                                                       |
 | :------------------ | :----------------------- | :------------------------------------------------------------ |
 | `ASTROLINKS_CONFIG` | `config/astrolinks.yaml` | Path to the config file, relative to the directory you start the server in. In the Docker image: `/data/astrolinks.yaml`. |
+| `ASTROLINKS_CHECK_INTERVAL` | `30` | Seconds between automatic status checks (at least 5). |
 | `DOCKER_HOST`       | `unix:///var/run/docker.sock` | Where to read Docker stats: a socket (`unix:///path`) or a TCP address (`tcp://host:port`, such as the socket proxy). TLS connections aren't supported. |
 | `HOST`              | `localhost`              | Address to listen on. Use `0.0.0.0` to allow other devices. The Docker image uses `0.0.0.0`. |
 | `PORT`              | `4321`                   | Port to listen on.                                            |
@@ -88,6 +89,9 @@ services:
     description: Movies, shows and music  # optional
     check: true                           # check the URL automatically (default: true)
     status: online                        # shown when check is false: online, degraded or offline
+    checkUrl: http://jellyfin:8096/health # optional: probe this URL instead of url
+    expectStatus: "200-299"               # optional: HTTP codes that count as up, e.g. 200, [200, 204] or "200-299, 401"
+    timeoutMs: 10000                      # optional: how long a check waits (default 5000)
 
 bookmarkGroups:
   - id: development                       # optional
@@ -105,7 +109,7 @@ bookmarkGroups:
 
 ## Service status
 
-Every 30 seconds, while someone has the dashboard open, Astrolinks sends a request to each service's URL and shows the result:
+Every 30 seconds (`ASTROLINKS_CHECK_INTERVAL`), Astrolinks sends a request to each service's URL and shows the result. Checks run on the server whether or not anyone has the dashboard open.
 
 | Badge    | When                                                                                     |
 | :------- | :--------------------------------------------------------------------------------------- |
@@ -114,6 +118,9 @@ Every 30 seconds, while someone has the dashboard open, Astrolinks sends a reque
 | Offline  | No answer within 5 seconds (refused, unreachable, unknown host), or a reverse proxy reported the app behind it as down (HTTP 502, 503 or 504). |
 
 Hover over a badge to see the details, such as `HTTP 200 in 84 ms` or `no response: connection refused`.
+
+- **One dropped request isn't an outage.** A service that was up is shown as offline only after two failed checks in a row; in between, its badge keeps its status and the details say the last check failed.
+- **Check options:** `checkUrl` probes a different address than the one the card opens (such as a `/health` endpoint), `expectStatus` lists the HTTP codes that count as up (anything else is Offline, and the default rules above no longer apply), and `timeoutMs` changes the 5 second limit. All three are optional and can only be set in the config file; the editor keeps them when you change other settings.
 
 - **Self-signed certificates are fine.** Certificate errors are ignored, because this only checks whether the service answers.
 - **The check runs from the Astrolinks server, not your browser.** In Docker, `localhost` means the Astrolinks container itself. Use addresses that the container can reach, such as the host's LAN IP or a hostname.

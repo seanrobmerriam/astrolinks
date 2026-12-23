@@ -1,11 +1,13 @@
 import { defineMiddleware } from "astro:middleware";
 import { ConfigError, readConfig } from "./lib/config";
-import { getServiceHealth } from "./lib/health";
+import { getServiceHealth, startScheduler } from "./lib/health";
 
 // Loads the dashboard config and the latest service check results once per
 // page request; components read them from Astro.locals. Checks never delay the
 // page: it shows the cached results, and the browser fetches fresh ones.
 export const onRequest = defineMiddleware(async (context, next) => {
+  // The first request starts the background status checks (once per process).
+  startScheduler(async () => (await readConfig()).services);
   if (context.url.pathname.startsWith("/api/")) return next();
   try {
     context.locals.dashboard = await readConfig();

@@ -228,14 +228,17 @@ formOf(serviceDialog).addEventListener("submit", (event) => {
   const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
   const id = values.id || createId();
   const check = values.status === "auto";
+  const existing = data.services.find((s) => s.id === id);
   const service: Service = {
+    // Keep settings the dialog doesn't show (checkUrl, timeoutMs, …).
+    ...existing,
     id,
     name: values.name.trim(),
     url: values.url.trim(),
     description: values.description.trim(),
     check,
     // Keep the previous hand-set status when switching to automatic checks.
-    status: check ? (data.services.find((s) => s.id === id)?.status ?? "online") : (values.status as ServiceStatus),
+    status: check ? (existing?.status ?? "online") : (values.status as ServiceStatus),
   };
   afterClose.set(serviceDialog, () => {
     const index = data.services.findIndex((s) => s.id === service.id);

@@ -1,13 +1,12 @@
 // Keeps service status badges and the "n of m services online" count current
 // by polling /api/status. The editor script also uses applyHealth() after it
 // redraws cards, and refreshHealth() after a save adds or changes a service.
-import type { HealthResult } from "../lib/health";
 import type { ServiceStatus } from "../lib/schema";
-import { displayStatus, statusBadgeBase, statusDotBase, statusStyles } from "../lib/status";
+import { displayStatus, statusBadgeBase, statusDotBase, statusStyles, type CheckResult } from "../lib/status";
 
 const DEFAULT_INTERVAL_MS = 30_000;
 
-let results: Record<string, HealthResult> = JSON.parse(document.getElementById("service-health")?.textContent || "{}");
+let results: Record<string, CheckResult> = JSON.parse(document.getElementById("service-health")?.textContent || "{}");
 let intervalMs = DEFAULT_INTERVAL_MS;
 let timer: number | undefined;
 
@@ -44,7 +43,7 @@ export async function refreshHealth() {
   try {
     const response = await fetch("/api/status", { cache: "no-store" });
     if (response.ok) {
-      const body = (await response.json()) as { results: Record<string, HealthResult>; intervalMs?: number };
+      const body = (await response.json()) as { results: Record<string, CheckResult>; intervalMs?: number };
       results = body.results;
       intervalMs = body.intervalMs ?? DEFAULT_INTERVAL_MS;
       applyHealth();

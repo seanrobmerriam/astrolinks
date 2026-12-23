@@ -14,7 +14,15 @@ export interface Service {
   check: boolean;
   /** Status set by hand, shown when `check` is false. */
   status: ServiceStatus;
+  /** Probe this URL instead of `url`, e.g. a /health endpoint. */
+  checkUrl?: string;
+  /** HTTP codes that count as up: 200, [200, 204] or "200-299, 401". */
+  expectStatus?: ExpectStatus;
+  /** How long a check waits for an answer, in milliseconds. */
+  timeoutMs?: number;
 }
+
+export type ExpectStatus = number | number[] | string;
 
 export interface Bookmark {
   id: string;
@@ -46,6 +54,24 @@ const httpUrl = z
     }
   }, "must be a full URL starting with http:// or https://");
 
+/**
+ * Turns an expectStatus value (200, [200, 204] or "200-299, 401") into
+ * inclusive ranges, or null when it isn't a valid list of HTTP codes.
+ */
+export function parseStatusRanges(value: ExpectStatus): [number, number][] | null {
+  const parts = typeof value === "number" ? [String(value)] : Array.isArray(value) ? value.map(String) : value.split(",");
+  const ranges: [number, number][] = [];
+  for (const part of parts) {
+    const match = /^\s*(\d{3})\s*(?:-\s*(\d{3})\s*)?$/.exec(part);
+    if (!match) return null;
+    const low = Number(match[1]);
+    const high = Number(match[2] ?? match[1]);
+    if (low < 100 || high > 599 || low > high) return null;
+    ranges.push([low, high]);
+  }
+  return ranges.length > 0 ? ranges : null;
+}
+
 const text = (max: number) => z.string().trim().min(1, "is required").max(max, `must be at most ${max} characters`);
 // `id` may be left out when editing the file by hand; one is derived from the name.
 const optionalId = z.string().trim().max(100, "must be at most 100 characters").optional();
@@ -57,6 +83,12 @@ const serviceSchema = z.object({
   description: z.string().trim().max(200, "must be at most 200 characters").default(""),
   check: z.boolean().default(true),
   status: z.enum(serviceStatuses).default("online"),
+  checkUrl: httpUrl.optional(),
+  expectStatus: z
+    .union([z.number().int(), z.array(z.number().int()).min(1).max(20), z.string().trim().max(100)])
+    .optional()
+    .refine((value) => value === undefined || parseStatusRanges(value) !== null, 'must be HTTP codes such as 200, [200, 204] or "200-299, 401"'),
+  timeoutMs: z.number().int().min(500, "must be at least 500").max(60_000, "must be at most 60000").optional(),
 });
 
 const bookmarkSchema = z.object({ id: optionalId, label: text(100), url: httpUrl });
