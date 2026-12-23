@@ -3,6 +3,7 @@ import type { Service } from "../../lib/schema";
 import { displayStatus, type CheckResult } from "../../lib/status";
 import Icon from "./Icon.astro";
 import IconButton from "./IconButton.astro";
+import ServiceIcon from "./ServiceIcon.astro";
 import StatusBadge from "./StatusBadge.astro";
 
 interface Props {
@@ -32,13 +33,7 @@ function hostOf(url: string) {
     rel="noopener noreferrer"
     class="group flex items-start gap-4 rounded-lg border border-border bg-surface p-4 transition hover:border-primary hover:bg-surface-raised motion-safe:hover:-translate-y-0.5 editing:border-dashed"
   >
-    <span
-      data-field="initial"
-      class="grid size-11 shrink-0 place-items-center rounded-md bg-surface-raised font-mono text-lg font-semibold text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
-      aria-hidden="true"
-    >
-      {service.name.charAt(0).toUpperCase()}
-    </span>
+    <ServiceIcon service={service} />
     <span class="flex min-w-0 flex-1 flex-col gap-1">
       <span class="flex items-center justify-between gap-2">
         <span data-field="name" class="truncate font-semibold text-foreground">{service.name}</span>

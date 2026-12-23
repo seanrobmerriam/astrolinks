@@ -1,0 +1,39 @@
+---
+import { serviceIconUrl } from "../../lib/icon-url";
+
+interface Props {
+  service: { id: string; name: string; url: string; icon?: string };
+}
+
+const { service } = Astro.props;
+const src = serviceIconUrl(service);
+---
+
+<!--
+  The first letter shows until the icon has loaded, and stays if there is no
+  icon or it fails to load (scripts/icons.ts sets data-icon). The box has a
+  fixed size, so loading an icon never moves the layout.
+-->
+<span
+  data-service-icon
+  data-icon={src ? "loading" : "none"}
+  class="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-raised transition-colors group-hover:bg-primary"
+  aria-hidden="true"
+>
+  <span
+    data-field="initial"
+    class="font-mono text-lg font-semibold text-primary transition-colors group-hover:text-primary-foreground in-data-[icon=loaded]:hidden"
+  >
+    {service.name.charAt(0).toUpperCase()}
+  </span>
+  <img
+    data-field="icon"
+    src={src ?? undefined}
+    alt=""
+    loading="lazy"
+    decoding="async"
+    width="32"
+    height="32"
+    class="hidden size-7 object-contain in-data-[icon=loaded]:block"
+  />
+</span>

@@ -12,13 +12,14 @@ interface Props {
   required?: boolean;
   placeholder?: string;
   autocomplete?: string;
+  maxlength?: number;
   /** Short help shown under the control. */
   hint?: string;
   /** Renders a <select> with these options instead of an <input>. */
   options?: Option[];
 }
 
-const { id, name, label, type = "text", required = false, placeholder, autocomplete = "off", hint, options } = Astro.props;
+const { id, name, label, type = "text", required = false, placeholder, autocomplete = "off", hint, options, maxlength } = Astro.props;
 const hintId = hint ? `${id}-hint` : undefined;
 
 const controlClass =
@@ -44,7 +45,7 @@ const controlClass =
         type={type}
         required={required}
         placeholder={placeholder}
-        maxlength={type === "url" ? 2048 : type === "password" ? 1000 : 200}
+        maxlength={maxlength ?? (type === "url" ? 2048 : type === "password" ? 1000 : 200)}
         pattern={type === "url" ? "https?://.+" : undefined}
         title={type === "url" ? "A full URL starting with http:// or https://" : undefined}
         autocomplete={autocomplete}

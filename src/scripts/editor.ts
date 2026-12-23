@@ -6,7 +6,9 @@
 import { createId } from "../lib/id";
 import type { Bookmark, BookmarkGroup, DashboardData, Service, ServiceStatus } from "../lib/schema";
 import { requestSignIn } from "./auth";
+import { previewIconUrl, serviceIconUrl } from "../lib/icon-url";
 import { applyHealth, refreshHealth } from "./health";
+import { refreshIcons } from "./icons";
 
 const root = document.documentElement;
 const dataElement = document.getElementById("dashboard-data")!;
@@ -66,6 +68,11 @@ function renderService(service: Service): HTMLElement {
   item.dataset.id = service.id;
   query<HTMLAnchorElement>("[data-service-link]", item).href = service.url;
   setText(item, "initial", service.name.charAt(0).toUpperCase());
+  const icon = query<HTMLImageElement>("[data-field='icon']", item);
+  const iconUrl = serviceIconUrl(service);
+  if (iconUrl) icon.src = iconUrl;
+  else icon.removeAttribute("src");
+  query("[data-service-icon]", item).dataset.icon = iconUrl ? "loading" : "none";
   setText(item, "name", service.name);
   setText(item, "description", service.description);
   setText(item, "host", hostOf(service.url));
@@ -106,6 +113,7 @@ function render() {
   query("[data-bookmark-groups]").replaceChildren(...data.bookmarkGroups.map(renderGroup));
 
   applyHealth(); // badges and the "n of m online" count
+  refreshIcons();
   query("#services [data-section-meta]").textContent = `${data.services.length} total`;
   query("#bookmarks [data-section-meta]").textContent = `${data.bookmarkGroups.length} groups`;
 }
@@ -227,8 +235,35 @@ function openServiceDialog(service?: Service) {
   field(form, "description").value = service?.description ?? "";
   // "auto" = check the URL; otherwise the status is set by hand.
   field(form, "status").value = !service || service.check ? "auto" : service.status;
+  field(form, "icon").value = service?.icon ?? "";
+  updateIconPreview();
   openDialog(serviceDialog);
 }
+
+// Live preview of the Icon field; the server fetches the icon (signed-in users only).
+const iconPreview = query("[data-icon-preview]", serviceDialog);
+const iconPreviewImage = query<HTMLImageElement>("img", iconPreview);
+let previewTimer: number | undefined;
+
+function updateIconPreview() {
+  window.clearTimeout(previewTimer);
+  const form = formOf(serviceDialog);
+  const icon = field(form, "icon").value.trim();
+  if (!icon) {
+    iconPreviewImage.removeAttribute("src");
+    iconPreview.dataset.icon = "none";
+    return;
+  }
+  iconPreview.dataset.icon = "loading";
+  previewTimer = window.setTimeout(() => {
+    iconPreviewImage.src = previewIconUrl(icon, field(form, "url").value.trim());
+  }, 400);
+}
+
+iconPreviewImage.addEventListener("load", () => (iconPreview.dataset.icon = "loaded"));
+iconPreviewImage.addEventListener("error", () => (iconPreview.dataset.icon = "failed"));
+field(formOf(serviceDialog), "icon").addEventListener("input", updateIconPreview);
+field(formOf(serviceDialog), "url").addEventListener("change", updateIconPreview);
 
 function openBookmarkDialog(groupId: string, bookmark?: Bookmark) {
   const form = formOf(bookmarkDialog);
@@ -269,6 +304,9 @@ formOf(serviceDialog).addEventListener("submit", (event) => {
     // Keep the previous hand-set status when switching to automatic checks.
     status: check ? (existing?.status ?? "online") : (values.status as ServiceStatus),
   };
+  const icon = values.icon?.trim();
+  if (icon) service.icon = icon;
+  else delete service.icon;
   afterClose.set(serviceDialog, () => {
     const index = data.services.findIndex((s) => s.id === service.id);
     if (index >= 0) data.services[index] = service;

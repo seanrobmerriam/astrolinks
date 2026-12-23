@@ -21,6 +21,21 @@ const initialData = canEdit ? JSON.stringify(Astro.locals.dashboard).replace(/</
   <Field id="service-url" name="url" label="URL" type="url" required placeholder="http://jellyfin.home.lan" />
   <Field id="service-description" name="description" label="Description" placeholder="Movies, shows and music" />
   <Field id="service-status" name="status" label="Status" options={statusOptions} required />
+  <div class="flex items-end gap-3">
+    <div class="min-w-0 flex-1">
+      <Field
+        id="service-icon"
+        name="icon"
+        label="Icon"
+        placeholder="di:jellyfin"
+        maxlength={2048}
+        hint="di:<name> from Dashboard Icons, favicon, local:<file> from the icons folder, or an image URL. Leave empty for the first letter."
+      />
+    </div>
+    <span data-icon-preview data-icon="none" class="mb-7 grid size-11 shrink-0 place-items-center rounded-md bg-surface-raised" aria-hidden="true">
+      <img alt="" width="32" height="32" class="hidden size-7 object-contain in-data-[icon=loaded]:block" />
+    </span>
+  </div>
 </Dialog>
 
 <Dialog id="bookmark-dialog" title="Add bookmark" submitLabel="Save">

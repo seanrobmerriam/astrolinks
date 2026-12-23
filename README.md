@@ -6,6 +6,7 @@ A self-hosted start page for your homelab: your services, your bookmarks and you
 
 ## Features
 
+- **Icons:** each card can show an icon from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons), the service's own favicon, an image URL or a file of your own.
 - **Services:** a card per app with its address, a short description and a live status badge (online, degraded or offline). Astrolinks checks each service's address every 30 seconds, even when nobody has the dashboard open.
 - **Bookmarks:** links sorted into groups.
 - **Edit in the browser:** sign in, then click **Edit** to add, change or remove services and bookmarks, or to move a bookmark to another group. Changes are saved on the server, so every device sees the same dashboard.
@@ -85,6 +86,7 @@ Docker stats are read from `/var/run/docker.sock` by default, which needs a user
 | `ASTROLINKS_AUTH` | | `none` lets anyone edit, with no login (the behaviour before logins existed). |
 | `ASTROLINKS_PRIVATE` | `false` | `true` requires signing in to view the dashboard too. `/api/health` stays public for the container health check. |
 | `ASTROLINKS_BACKUPS` | `10` | How many earlier versions of the config file to keep in `backups/` next to it. `0` turns backups off. |
+| `ASTROLINKS_ICON_CDN` | `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons` | Where `di:` icons are downloaded from. |
 | `ASTROLINKS_CHECK_INTERVAL` | `30` | Seconds between automatic status checks (at least 5). |
 | `DOCKER_HOST`       | `unix:///var/run/docker.sock` | Where to read Docker stats: a socket (`unix:///path`) or a TCP address (`tcp://host:port`, such as the socket proxy). TLS connections aren't supported. |
 | `HOST`              | `localhost`              | Address to listen on. Use `0.0.0.0` to allow other devices. The Docker image uses `0.0.0.0`. |
@@ -110,6 +112,7 @@ services:
     checkUrl: http://jellyfin:8096/health # optional: probe this URL instead of url
     expectStatus: "200-299"               # optional: HTTP codes that count as up, e.g. 200, [200, 204] or "200-299, 401"
     timeoutMs: 10000                      # optional: how long a check waits (default 5000)
+    icon: di:jellyfin                     # optional: see "Icons" below
 
 bookmarkGroups:
   - id: development                       # optional
@@ -124,6 +127,22 @@ bookmarkGroups:
 - After editing the file by hand, reload the page to see your changes. An editor tab that was open before your hand edit can't overwrite it: its next save is refused and the tab reloads the current dashboard. The same happens when two devices edit at once.
 - If the file has a mistake, the dashboard shows exactly what's wrong (for example `services[0].url: must be a full URL starting with http:// or https://`) instead of loading. It also refuses to save until the file is fixed, so your hand edits are never overwritten.
 - `config/` is git-ignored because it holds your own data.
+
+### Icons
+
+Set `icon` on a service (in the editor or the file) to show an icon instead of the first letter of its name:
+
+| Value | Icon |
+| :-- | :-- |
+| `di:jellyfin` | An icon from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) by its name. Browse the names on that project's site. |
+| `favicon` | The service's own icon, found in its page or at `/favicon.ico`. |
+| `https://…/logo.png` | Any image URL. |
+| `local:router.png` | A file in the `icons/` folder next to the config file (`/data/icons/` in Docker). |
+
+- **Fetched by the server and cached** for a week in `cache/icons/` next to the config file, so your browser never contacts third-party sites, and services with self-signed certificates work.
+- **Accepted images:** SVG, PNG, WebP, ICO and JPEG, up to 512 KB. Icons are shown as images, so scripts inside an SVG never run.
+- **Mirrors:** set `ASTROLINKS_ICON_CDN` to use another copy of Dashboard Icons, for example `https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main`.
+- If an icon can't be loaded, the card keeps showing the first letter.
 
 ### Backups
 

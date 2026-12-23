@@ -20,6 +20,8 @@ export interface Service {
   expectStatus?: ExpectStatus;
   /** How long a check waits for an answer, in milliseconds. */
   timeoutMs?: number;
+  /** di:<name>, favicon, local:<file> or an image URL; left out shows the first letter. */
+  icon?: string;
 }
 
 export type ExpectStatus = number | number[] | string;
@@ -72,6 +74,20 @@ export function parseStatusRanges(value: ExpectStatus): [number, number][] | nul
   return ranges.length > 0 ? ranges : null;
 }
 
+/** Checks a service icon's form (see src/lib/icons.ts); returns an error message or null. */
+export function iconProblem(value: string): string | null {
+  if (value === "favicon") return null;
+  if (value.startsWith("di:")) return /^di:[a-z0-9][a-z0-9-]*$/.test(value) ? null : "di: icons are names like di:jellyfin";
+  if (value.startsWith("local:")) {
+    return /^local:[\w-][\w.-]*$/.test(value) && !value.includes("..") ? null : "local: icons are file names like local:router.png, without folders";
+  }
+  try {
+    const { protocol } = new URL(value);
+    if (protocol === "http:" || protocol === "https:") return null;
+  } catch {}
+  return "must be di:<name>, favicon, local:<file> or an http(s) URL";
+}
+
 const text = (max: number) => z.string().trim().min(1, "is required").max(max, `must be at most ${max} characters`);
 // `id` may be left out when editing the file by hand; one is derived from the name.
 const optionalId = z.string().trim().max(100, "must be at most 100 characters").optional();
@@ -89,6 +105,15 @@ const serviceSchema = z.object({
     .optional()
     .refine((value) => value === undefined || parseStatusRanges(value) !== null, 'must be HTTP codes such as 200, [200, 204] or "200-299, 401"'),
   timeoutMs: z.number().int().min(500, "must be at least 500").max(60_000, "must be at most 60000").optional(),
+  icon: z
+    .string()
+    .trim()
+    .max(2048, "must be at most 2048 characters")
+    .optional()
+    .superRefine((value, ctx) => {
+      const problem = value ? iconProblem(value) : null;
+      if (problem) ctx.addIssue({ code: "custom", message: problem });
+    }),
 });
 
 const bookmarkSchema = z.object({ id: optionalId, label: text(100), url: httpUrl });
