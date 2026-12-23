@@ -1,5 +1,6 @@
 ---
 import { statusOptions } from "../lib/status";
+import Button from "./ui/Button.astro";
 import Dialog from "./ui/Dialog.astro";
 import Field from "./ui/Field.astro";
 import Icon from "./ui/Icon.astro";
@@ -29,6 +30,21 @@ const initialData = canEdit ? JSON.stringify(Astro.locals.dashboard).replace(/</
   <Field id="bookmark-url" name="url" label="URL" type="url" required placeholder="https://github.com" />
   <Field id="bookmark-group" name="groupId" label="Group" options={[]} required />
 </Dialog>
+
+<Dialog id="history-dialog" title="Earlier versions" submitLabel="Close" hideCancel>
+  <p class="text-sm text-muted">Astrolinks keeps a copy of the config file before each change. Restoring one keeps a copy of the current file too.</p>
+  <p data-field="history-message" class="text-sm text-muted empty:hidden"></p>
+  <ul data-backup-list class="flex max-h-80 flex-col divide-y divide-border overflow-y-auto"></ul>
+</Dialog>
+<template data-template="backup">
+  <li class="flex items-center justify-between gap-3 py-2">
+    <span class="flex min-w-0 flex-col">
+      <span data-field="backup-time" class="text-sm text-foreground"></span>
+      <span data-field="backup-size" class="font-mono text-xs text-muted"></span>
+    </span>
+    <Button data-action="restore-backup">Restore</Button>
+  </li>
+</template>
 
 <Dialog id="confirm-dialog" title="Remove item?" submitLabel="Remove" submitVariant="danger">
   <p data-field="confirm-message" class="text-sm text-muted"></p>

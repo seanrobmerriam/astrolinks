@@ -84,6 +84,7 @@ Docker stats are read from `/var/run/docker.sock` by default, which needs a user
 | `ASTROLINKS_TRUSTED_PROXIES` | | Comma-separated addresses (or IPv4 ranges like `172.16.0.0/12`) of the auth proxy. The header is ignored on requests from anywhere else. |
 | `ASTROLINKS_AUTH` | | `none` lets anyone edit, with no login (the behaviour before logins existed). |
 | `ASTROLINKS_PRIVATE` | `false` | `true` requires signing in to view the dashboard too. `/api/health` stays public for the container health check. |
+| `ASTROLINKS_BACKUPS` | `10` | How many earlier versions of the config file to keep in `backups/` next to it. `0` turns backups off. |
 | `ASTROLINKS_CHECK_INTERVAL` | `30` | Seconds between automatic status checks (at least 5). |
 | `DOCKER_HOST`       | `unix:///var/run/docker.sock` | Where to read Docker stats: a socket (`unix:///path`) or a TCP address (`tcp://host:port`, such as the socket proxy). TLS connections aren't supported. |
 | `HOST`              | `localhost`              | Address to listen on. Use `0.0.0.0` to allow other devices. The Docker image uses `0.0.0.0`. |
@@ -123,6 +124,19 @@ bookmarkGroups:
 - After editing the file by hand, reload the page to see your changes. An editor tab that was open before your hand edit can't overwrite it: its next save is refused and the tab reloads the current dashboard. The same happens when two devices edit at once.
 - If the file has a mistake, the dashboard shows exactly what's wrong (for example `services[0].url: must be a full URL starting with http:// or https://`) instead of loading. It also refuses to save until the file is fixed, so your hand edits are never overwritten.
 - `config/` is git-ignored because it holds your own data.
+
+### Backups
+
+Before each save that changes the config file, Astrolinks copies the old version into a `backups/` folder next to it (`/data/backups/` in Docker), named like `astrolinks.2026-12-23T03-55-00.123Z.yaml`. The newest 10 are kept (`ASTROLINKS_BACKUPS`). If a backup can't be written, the save fails instead of going ahead without one.
+
+**Restore from the dashboard:** sign in, click **Edit**, then **History**, and choose **Restore** next to a version. The current version is backed up first, and other open editor tabs reload on their next save.
+
+**Restore by hand:** copy a backup over the config file, then reload the page.
+
+```sh
+docker compose exec astrolinks ls /data/backups
+docker compose exec astrolinks cp /data/backups/astrolinks.2026-12-23T03-55-00.123Z.yaml /data/astrolinks.yaml
+```
 
 ## Service status
 

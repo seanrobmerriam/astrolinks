@@ -8,7 +8,8 @@
 //   (hash of the file) it was based on, and is refused if the file changed
 //   since, so two devices can't silently overwrite each other.
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
 import path from "node:path";
 import { Document, isMap, isScalar, isSeq, parseDocument, type Node } from "yaml";
 import { defaultDashboard } from "../data/defaults";
@@ -66,6 +67,90 @@ async function writeAtomically(file: string, contents: string) {
     }
     throw error;
   }
+}
+
+// ---------------------------------------------------------------- backups
+
+/** How many backups to keep, from ASTROLINKS_BACKUPS (default 10, 0 turns them off). */
+export function backupLimit(): number {
+  const raw = process.env.ASTROLINKS_BACKUPS?.trim();
+  if (!raw) return 10;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 ? value : 10;
+}
+
+export function backupDir(file = configPath()): string {
+  return path.join(path.dirname(file), "backups");
+}
+
+/** Backup names look like astrolinks.2026-12-23T03-55-00.123Z.yaml (no colons, so they work on every filesystem). */
+function backupPattern(file: string) {
+  const stem = path.basename(file, path.extname(file)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${stem}\\.(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}\\.\\d{3}Z)(?:-(\\d+))?\\.yaml$`);
+}
+
+export interface BackupInfo {
+  name: string;
+  /** When the backup was taken (ISO 8601). */
+  takenAt: string;
+  sizeBytes: number;
+}
+
+/** Backups of the config file, newest first. */
+export async function listBackups(file = configPath()): Promise<BackupInfo[]> {
+  const dir = backupDir(file);
+  const pattern = backupPattern(file);
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if (isErrno(error, "ENOENT")) return [];
+    throw error;
+  }
+  const backups: (BackupInfo & { order: number })[] = [];
+  for (const name of names) {
+    const match = pattern.exec(name);
+    if (!match) continue;
+    const [date, time] = match[1].split("T");
+    const takenAt = `${date}T${time.replace(/^(\d{2})-(\d{2})-/, "$1:$2:")}`;
+    const info = await stat(path.join(dir, name)).catch(() => null);
+    if (!info?.isFile()) continue;
+    backups.push({ name, takenAt, sizeBytes: info.size, order: Number(match[2] ?? 1) });
+  }
+  return backups
+    .sort((a, b) => b.takenAt.localeCompare(a.takenAt) || b.order - a.order)
+    .map(({ order: _order, ...backup }) => backup);
+}
+
+/** Copies the current file into backups/. A failure stops the save, so it never happens without a safety net. */
+async function backUp(file: string, now = new Date()) {
+  const dir = backupDir(file);
+  const stem = path.basename(file, path.extname(file));
+  const stamp = now.toISOString().replace(/:/g, "-");
+  try {
+    await mkdir(dir, { recursive: true });
+    for (let n = 1; ; n++) {
+      const target = path.join(dir, `${stem}.${stamp}${n > 1 ? `-${n}` : ""}.yaml`);
+      try {
+        await copyFile(file, target, constants.COPYFILE_EXCL);
+        return;
+      } catch (error) {
+        if (!isErrno(error, "EEXIST")) throw error;
+      }
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "error";
+    throw new ConfigError(
+      `Astrolinks can't write a backup to ${dir} (${code}), so the change wasn't saved.\n` +
+        `Make the folder writable by the user Astrolinks runs as (in Docker, user 1000: sudo chown 1000:1000 <folder>), or set ASTROLINKS_BACKUPS=0 to turn backups off.`,
+    );
+  }
+}
+
+/** Deletes all but the newest `keep` backups. */
+async function pruneBackups(file: string, keep: number) {
+  const backups = await listBackups(file);
+  for (const old of backups.slice(keep)) await rm(path.join(backupDir(file), old.name), { force: true });
 }
 
 function newDocument(data: DashboardData) {
@@ -180,6 +265,34 @@ export async function readConfig(): Promise<DashboardData> {
 
 let queue: Promise<unknown> = Promise.resolve();
 
+/** Writes new contents, keeping a backup of the old ones (when there were any). */
+async function replaceFile(file: string, oldText: string | null, newText: string) {
+  const keep = backupLimit();
+  if (oldText !== null && keep > 0) await backUp(file);
+  await writeAtomically(file, newText);
+  if (keep > 0) await pruneBackups(file, keep).catch((error) => console.error("Astrolinks: couldn't remove old backups:", error));
+}
+
+/**
+ * Replaces the config with one of its backups, after backing up the current
+ * file. The backup must be valid, and `name` must be one that listBackups()
+ * returns, so a crafted name can't reach files outside backups/.
+ */
+export function restoreBackup(name: string): Promise<VersionedConfig> {
+  const run = queue.then(async () => {
+    const file = configPath();
+    const backup = (await listBackups(file)).find((b) => b.name === name);
+    if (!backup) throw new ConfigError(`There is no backup called ${name}.`);
+    const text = await readFile(path.join(backupDir(file), backup.name), "utf8");
+    const { data } = parseText(text, backup.name);
+    const current = await readText(file);
+    if (current !== text) await replaceFile(file, current, text);
+    return { data, version: versionOf(text) };
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 /**
  * Writes `data`, patching the existing YAML. With `expectedVersion`, refuses
  * (ConflictError) when the file changed since that version was read. The
@@ -206,7 +319,7 @@ function writeQueued(data: DashboardData, expectedVersion?: string): Promise<Ver
     }
     // A file deleted after the editor loaded is simply written again from what's sent.
     const output = doc.toString({ lineWidth: 0 });
-    if (output !== text) await writeAtomically(file, output);
+    if (output !== text) await replaceFile(file, text, output);
     return { data, version: versionOf(output) };
   });
   queue = run.catch(() => undefined);

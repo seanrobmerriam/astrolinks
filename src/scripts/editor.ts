@@ -198,6 +198,7 @@ function setEditing(on: boolean) {
 const serviceDialog = query<HTMLDialogElement>("#service-dialog");
 const bookmarkDialog = query<HTMLDialogElement>("#bookmark-dialog");
 const confirmDialog = query<HTMLDialogElement>("#confirm-dialog");
+const historyDialog = query<HTMLDialogElement>("#history-dialog");
 // Work to run once a dialog has closed, so focus moves to the redrawn page
 // instead of the (now replaced) button that opened the dialog.
 const afterClose = new WeakMap<HTMLDialogElement, () => void>();
@@ -243,7 +244,9 @@ function openBookmarkDialog(groupId: string, bookmark?: Bookmark) {
   openDialog(bookmarkDialog);
 }
 
-function confirmRemoval(message: string, onConfirm: () => void) {
+function confirmRemoval(message: string, onConfirm: () => void, { title = "Remove item?", action = "Remove" } = {}) {
+  setText(confirmDialog, "dialog-title", title);
+  query("button[type='submit']", confirmDialog).textContent = action;
   setText(confirmDialog, "confirm-message", message);
   pendingRemoval = onConfirm;
   openDialog(confirmDialog);
@@ -300,7 +303,7 @@ formOf(confirmDialog).addEventListener("submit", () => {
   pendingRemoval = null;
 });
 
-for (const dialog of [serviceDialog, bookmarkDialog, confirmDialog]) {
+for (const dialog of [serviceDialog, bookmarkDialog, confirmDialog, historyDialog]) {
   // Only a submit (Save / Remove) leaves work queued; Cancel, Esc and a
   // backdrop click close the dialog without changing anything.
   dialog.addEventListener("close", () => {
@@ -313,6 +316,73 @@ for (const dialog of [serviceDialog, bookmarkDialog, confirmDialog]) {
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
+}
+
+// ---------------------------------------------------------------- history
+
+interface BackupInfo {
+  name: string;
+  takenAt: string;
+  sizeBytes: number;
+}
+
+const sizeText = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`);
+
+async function openHistory() {
+  const list = query("[data-backup-list]", historyDialog);
+  list.replaceChildren();
+  setText(historyDialog, "history-message", "Loading…");
+  openDialog(historyDialog);
+  try {
+    const response = await fetch("/api/config/backups", { cache: "no-store" });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.error ?? `The server answered ${response.status}.`);
+    const backups = body.backups as BackupInfo[];
+    setText(historyDialog, "history-message", backups.length ? "" : "There are no earlier versions yet.");
+    list.replaceChildren(
+      ...backups.map((backup) => {
+        const item = cloneTemplate("backup");
+        const when = new Date(backup.takenAt).toLocaleString();
+        setText(item, "backup-time", when);
+        setText(item, "backup-size", sizeText(backup.sizeBytes));
+        const button = query<HTMLButtonElement>("[data-action='restore-backup']", item);
+        button.dataset.name = backup.name;
+        button.dataset.when = when;
+        button.setAttribute("aria-label", `Restore the version from ${when}`);
+        return item;
+      }),
+    );
+  } catch (error) {
+    setText(historyDialog, "history-message", `Couldn't load earlier versions. ${(error as Error).message}`);
+  }
+}
+
+function restore(name: string, when: string) {
+  historyDialog.close();
+  confirmRemoval(
+    `Replace the dashboard with the version from ${when}? The current version is kept as a backup.`,
+    () => {
+      // Restores go through the same queue as saves, after any save still in flight.
+      saving = saving.then(async () => {
+        try {
+          const response = await fetch(`/api/config/backups/${encodeURIComponent(name)}/restore`, { method: "POST" });
+          const body = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(body?.error ?? `The server answered ${response.status}.`);
+          generation++;
+          confirmed = body.data;
+          version = body.version;
+          data = structuredClone(confirmed);
+          render();
+          focusAfterRender();
+          hideSaveError();
+          announce(`Restored the version from ${when}`);
+        } catch (error) {
+          showSaveError(`Couldn't restore that version.\n${(error as Error).message}`);
+        }
+      });
+    },
+    { title: "Restore this version?", action: "Restore" },
+  );
 }
 
 // ---------------------------------------------------------------- actions
@@ -360,6 +430,14 @@ document.addEventListener("click", (event) => {
     case "add-service":
       openServiceDialog();
       break;
+    case "show-history":
+      void openHistory();
+      break;
+    case "restore-backup": {
+      const button = target.closest<HTMLElement>("[data-action='restore-backup']")!;
+      restore(button.dataset.name ?? "", button.dataset.when ?? "");
+      break;
+    }
     case "edit-service": {
       const service = findService(itemId);
       if (service) openServiceDialog(service);

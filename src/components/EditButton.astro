@@ -10,10 +10,13 @@ const { mode, user, session } = Astro.locals.auth;
 const canSignIn = mode === "password";
 ---
 
-<div class="flex shrink-0 gap-2">
+<div class="flex shrink-0 flex-wrap justify-end gap-2">
   {
     user ? (
       <>
+        <Button variant="outline" class="hidden editing:inline-flex" data-action="show-history">
+          History
+        </Button>
         {session && (
           <Button variant="outline" class="hidden editing:inline-flex" data-action="sign-out">
             Sign out

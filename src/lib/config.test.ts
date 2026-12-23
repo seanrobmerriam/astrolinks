@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultDashboard } from "../data/defaults";
-import { ConfigError, ConflictError, configPath, readConfig, readVersionedConfig, versionOf, writeConfig } from "./config";
+import { ConfigError, ConflictError, configPath, listBackups, readConfig, readVersionedConfig, restoreBackup, versionOf, writeConfig } from "./config";
 
 // Lets a test make the rename step of an atomic write fail.
 const fsControl = vi.hoisted(() => ({ failRename: false }));
@@ -234,5 +234,84 @@ describe("versions", () => {
     const { data, version } = await readVersionedConfig();
     const saved = await writeConfig(data, version);
     expect(saved.version).toBe(version);
+  });
+});
+
+describe("backups", () => {
+  const backupsDir = () => path.join(dir, "backups");
+  const backupFiles = async () => (await readdir(backupsDir()).catch(() => [])).sort();
+
+  afterEach(() => {
+    delete process.env.ASTROLINKS_BACKUPS;
+  });
+
+  it("are not made on first run", async () => {
+    await readConfig();
+    expect(await backupFiles()).toEqual([]);
+  });
+
+  it("keep the previous contents on each save that changes the file", async () => {
+    let { data, version } = await readVersionedConfig();
+    const original = await read();
+    ({ data, version } = await writeConfig({ ...data, services: [] }, version));
+    const files = await backupFiles();
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^astrolinks\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.yaml$/);
+    expect(await readFile(path.join(backupsDir(), files[0]), "utf8")).toBe(original);
+    // An unchanged save leaves none.
+    await writeConfig(data, version);
+    expect(await backupFiles()).toHaveLength(1);
+  });
+
+  it("keep only the newest ASTROLINKS_BACKUPS copies", async () => {
+    process.env.ASTROLINKS_BACKUPS = "3";
+    await readConfig();
+    for (let i = 0; i < 6; i++) await writeConfig({ services: [{ id: "x", name: `N${i}`, url: "http://x.lan" }] });
+    const backups = await listBackups();
+    expect(backups).toHaveLength(3);
+    // The newest backup holds the second-to-last save.
+    expect(await readFile(path.join(backupsDir(), backups[0].name), "utf8")).toContain("name: N4");
+  });
+
+  it("are turned off by ASTROLINKS_BACKUPS=0", async () => {
+    process.env.ASTROLINKS_BACKUPS = "0";
+    await readConfig();
+    await writeConfig({ services: [] });
+    expect(await backupFiles()).toEqual([]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("stop the save when the backup can't be written", async () => {
+    await readConfig();
+    await mkdir(backupsDir());
+    await chmod(backupsDir(), 0o555);
+    const before = await read();
+    try {
+      await expect(writeConfig({ services: [] })).rejects.toThrow(/can't write a backup to .*backups/);
+      expect(await read()).toBe(before);
+    } finally {
+      await chmod(backupsDir(), 0o755);
+    }
+  });
+
+  it("can be listed and restored, backing up the current file first", async () => {
+    await writeFile(file, HAND_WRITTEN);
+    await writeConfig({ services: [] });
+    const [backup] = await listBackups();
+    expect(backup.sizeBytes).toBe(Buffer.byteLength(HAND_WRITTEN));
+    expect(Number.isNaN(Date.parse(backup.takenAt))).toBe(false);
+
+    const restored = await restoreBackup(backup.name);
+    expect(await read()).toBe(HAND_WRITTEN);
+    expect(restored.data.services.map((s) => s.name)).toEqual(["Jellyfin", "Home Assistant", "Gitea"]);
+    expect(restored.version).toBe(versionOf(HAND_WRITTEN));
+    expect(await listBackups()).toHaveLength(2);
+  });
+
+  it("refuse names that aren't in the list, and broken backups", async () => {
+    await readConfig();
+    await expect(restoreBackup("../astrolinks.yaml")).rejects.toThrow("There is no backup called ../astrolinks.yaml.");
+    await mkdir(backupsDir(), { recursive: true });
+    await writeFile(path.join(backupsDir(), "astrolinks.2020-01-01T00-00-00.000Z.yaml"), "services: [broken\n");
+    await expect(restoreBackup("astrolinks.2020-01-01T00-00-00.000Z.yaml")).rejects.toThrow(/is not valid YAML/);
   });
 });
