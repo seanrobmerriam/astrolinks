@@ -124,7 +124,7 @@ describe("writeConfig", () => {
   it("adds new items and removes deleted keys", async () => {
     await writeFile(file, HAND_WRITTEN);
     const data = await readConfig();
-    data.services.push({ id: "grafana", name: "Grafana", url: "http://grafana.lan", description: "", status: "offline" });
+    data.services.push({ id: "grafana", name: "Grafana", url: "http://grafana.lan", description: "", check: false, status: "offline" });
     data.bookmarkGroups[0].links = [];
     await writeConfig(data);
     const stored = await readConfig();
