@@ -1,14 +1,26 @@
 ---
+import { accents } from "../lib/schema";
 import { statusOptions } from "../lib/status";
+import Button from "./ui/Button.astro";
 import Dialog from "./ui/Dialog.astro";
 import Field from "./ui/Field.astro";
 import Icon from "./ui/Icon.astro";
 
+const accentOptions = accents.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) }));
+const densityOptions = [
+  { value: "comfortable", label: "Comfortable" },
+  { value: "compact", label: "Compact" },
+];
+
+// Rendered only for users who may edit (see src/lib/auth.ts).
+const canEdit = Boolean(Astro.locals.user);
 // Initial data for the editor script. "<" is escaped so a value can't close the <script>.
-const initialData = JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003c");
+const initialData = canEdit ? JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003c") : "";
 ---
 
-<script type="application/json" id="dashboard-data" set:html={initialData} />
+{canEdit && (<>
+
+<script type="application/json" id="dashboard-data" data-version={Astro.locals.configVersion} set:html={initialData} />
 
 <Dialog id="service-dialog" title="Add service" submitLabel="Save">
   <input type="hidden" name="id" />
@@ -16,6 +28,30 @@ const initialData = JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003
   <Field id="service-url" name="url" label="URL" type="url" required placeholder="http://jellyfin.home.lan" />
   <Field id="service-description" name="description" label="Description" placeholder="Movies, shows and music" />
   <Field id="service-status" name="status" label="Status" options={statusOptions} required />
+  <Field
+    id="service-container"
+    name="container"
+    label="Docker container"
+    placeholder="jellyfin"
+    list="container-names"
+    hint="Shows the container's CPU and memory on the card, and shows the service as offline while the container is stopped."
+  />
+  <datalist id="container-names"></datalist>
+  <div class="flex items-end gap-3">
+    <div class="min-w-0 flex-1">
+      <Field
+        id="service-icon"
+        name="icon"
+        label="Icon"
+        placeholder="di:jellyfin"
+        maxlength={2048}
+        hint="di:<name> from Dashboard Icons, favicon, local:<file> from the icons folder, or an image URL. Leave empty for the first letter."
+      />
+    </div>
+    <span data-icon-preview data-icon="none" class="mb-7 grid size-11 shrink-0 place-items-center rounded-md bg-surface-raised" aria-hidden="true">
+      <img alt="" width="32" height="32" class="hidden size-7 object-contain in-data-[icon=loaded]:block" />
+    </span>
+  </div>
 </Dialog>
 
 <Dialog id="bookmark-dialog" title="Add bookmark" submitLabel="Save">
@@ -26,11 +62,33 @@ const initialData = JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003
   <Field id="bookmark-group" name="groupId" label="Group" options={[]} required />
 </Dialog>
 
+<Dialog id="appearance-dialog" title="Appearance" submitLabel="Save">
+  <p class="text-sm text-muted">Saved in the config, so every device shows the same. Light or dark is chosen per browser with the theme button.</p>
+  <Field id="appearance-accent" name="accent" label="Accent colour" options={accentOptions} required />
+  <Field id="appearance-density" name="density" label="Density" options={densityOptions} required />
+</Dialog>
+
+<Dialog id="history-dialog" title="Earlier versions" submitLabel="Close" hideCancel>
+  <p class="text-sm text-muted">Astrolinks keeps a copy of the config file before each change. Restoring one keeps a copy of the current file too.</p>
+  <p data-field="history-message" class="text-sm text-muted empty:hidden"></p>
+  <ul data-backup-list class="flex max-h-80 flex-col divide-y divide-border overflow-y-auto"></ul>
+</Dialog>
+<template data-template="backup">
+  <li class="flex items-center justify-between gap-3 py-2">
+    <span class="flex min-w-0 flex-col">
+      <span data-field="backup-time" class="text-sm text-foreground"></span>
+      <span data-field="backup-size" class="font-mono text-xs text-muted"></span>
+    </span>
+    <Button data-action="restore-backup">Restore</Button>
+  </li>
+</template>
+
 <Dialog id="confirm-dialog" title="Remove item?" submitLabel="Remove" submitVariant="danger">
   <p data-field="confirm-message" class="text-sm text-muted"></p>
 </Dialog>
 
 <p data-field="status-message" role="status" class="sr-only"></p>
+<p id="reorder-help" class="sr-only">Press Space to pick it up, the arrow keys to move it, Space again to drop it, or Escape to cancel.</p>
 
 <!-- Shown when a save fails; role="alert" announces the message. -->
 <div
@@ -50,6 +108,9 @@ const initialData = JSON.stringify(Astro.locals.dashboard).replace(/</g, "\\u003
   </button>
 </div>
 
+</>)}
+
 <script>
-  import "../scripts/editor";
+  // Only signed-in users get the editor markup, and only they download the editor.
+  if (document.getElementById("dashboard-data")) void import("../scripts/editor");
 </script>

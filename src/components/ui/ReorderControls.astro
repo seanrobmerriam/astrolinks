@@ -1,0 +1,31 @@
+---
+import Icon from "./Icon.astro";
+import IconButton from "./IconButton.astro";
+
+interface Props {
+  /** What is being moved; scripts/reorder.ts uses it to find the list. */
+  kind: "service" | "bookmark" | "group";
+  /** The item's name, for the buttons' accessible names. */
+  label: string;
+}
+
+const { kind, label } = Astro.props;
+---
+
+<!-- Edit-mode controls for moving an item; see scripts/reorder.ts. -->
+<button
+  type="button"
+  data-drag-handle={kind}
+  aria-label={`Move ${label}`}
+  aria-describedby="reorder-help"
+  title={`Drag to move ${label}`}
+  class="grid size-9 shrink-0 cursor-grab touch-none place-items-center rounded-md border border-border bg-surface text-muted transition-colors select-none hover:border-primary hover:text-primary active:cursor-grabbing aria-pressed:border-primary aria-pressed:text-primary"
+>
+  <Icon name="grip" class="size-4" />
+</button>
+<IconButton data-action="move-up" data-kind={kind} label={`Move ${label} up`}>
+  <Icon name="up" />
+</IconButton>
+<IconButton data-action="move-down" data-kind={kind} label={`Move ${label} down`}>
+  <Icon name="down" />
+</IconButton>

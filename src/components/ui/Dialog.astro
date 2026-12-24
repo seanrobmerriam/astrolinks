@@ -6,9 +6,11 @@ interface Props {
   title: string;
   submitLabel: string;
   submitVariant?: "primary" | "danger";
+  /** Leave out the Cancel button, for dialogs that only inform. */
+  hideCancel?: boolean;
 }
 
-const { id, title, submitLabel, submitVariant = "primary" } = Astro.props;
+const { id, title, submitLabel, submitVariant = "primary", hideCancel = false } = Astro.props;
 const titleId = `${id}-title`;
 ---
 
@@ -23,7 +25,7 @@ const titleId = `${id}-title`;
     <h2 id={titleId} data-field="dialog-title" class="text-lg font-semibold text-primary">{title}</h2>
     <slot />
     <div class="flex justify-end gap-2">
-      <Button data-action="close-dialog">Cancel</Button>
+      {!hideCancel && <Button data-action="close-dialog">Cancel</Button>}
       <Button type="submit" variant={submitVariant}>{submitLabel}</Button>
     </div>
   </form>

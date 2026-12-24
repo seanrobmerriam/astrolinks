@@ -8,14 +8,21 @@ interface Props {
   id: string;
   name: string;
   label: string;
-  type?: "text" | "url";
+  type?: "text" | "url" | "password";
   required?: boolean;
   placeholder?: string;
+  autocomplete?: string;
+  maxlength?: number;
+  /** id of a <datalist> with suggestions. */
+  list?: string;
+  /** Short help shown under the control. */
+  hint?: string;
   /** Renders a <select> with these options instead of an <input>. */
   options?: Option[];
 }
 
-const { id, name, label, type = "text", required = false, placeholder, options } = Astro.props;
+const { id, name, label, type = "text", required = false, placeholder, autocomplete = "off", hint, options, maxlength, list } = Astro.props;
+const hintId = hint ? `${id}-hint` : undefined;
 
 const controlClass =
   "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted/70";
@@ -28,7 +35,7 @@ const controlClass =
   </label>
   {
     options ? (
-      <select id={id} name={name} required={required} class={controlClass}>
+      <select id={id} name={name} required={required} aria-describedby={hintId} class={controlClass}>
         {options.map((o) => (
           <option value={o.value}>{o.label}</option>
         ))}
@@ -40,12 +47,15 @@ const controlClass =
         type={type}
         required={required}
         placeholder={placeholder}
-        maxlength={type === "url" ? 2048 : 200}
+        maxlength={maxlength ?? (type === "url" ? 2048 : type === "password" ? 1000 : 200)}
         pattern={type === "url" ? "https?://.+" : undefined}
         title={type === "url" ? "A full URL starting with http:// or https://" : undefined}
-        autocomplete="off"
+        autocomplete={autocomplete}
+        list={list}
+        aria-describedby={hintId}
         class={controlClass}
       />
     )
   }
+  {hint && <p id={hintId} class="text-xs text-muted">{hint}</p>}
 </div>

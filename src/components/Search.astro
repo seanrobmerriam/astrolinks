@@ -1,0 +1,47 @@
+---
+// Keyboard launcher: "/" or Ctrl/Cmd+K focuses it, typing filters the page,
+// arrow keys pick a match and Enter opens it (scripts/search.ts).
+const engine = Astro.locals.dashboard.search?.engine ?? "";
+---
+
+<div data-search data-engine={engine} class="relative w-full">
+  <label for="search-input" class="sr-only">Search services and bookmarks</label>
+  <input
+    id="search-input"
+    type="search"
+    role="combobox"
+    aria-controls="search-results"
+    aria-expanded="false"
+    aria-autocomplete="list"
+    autocomplete="off"
+    spellcheck="false"
+    placeholder="Search services and bookmarks"
+    class="peer min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted/70 sm:pr-40"
+  />
+  <span
+    id="search-hint"
+    class="pointer-events-none absolute inset-y-0 right-3 hidden items-center font-mono text-xs text-muted peer-placeholder-shown:sm:flex"
+    aria-hidden="true"
+  >
+    Press <kbd class="mx-1 rounded-sm border border-border px-1.5 text-foreground">/</kbd> to search
+  </span>
+  <ul
+    id="search-results"
+    role="listbox"
+    aria-label="Matches"
+    hidden
+    class="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-2xl"
+  >
+  </ul>
+  <template data-template="search-option">
+    <li role="option" aria-selected="false" class="flex cursor-pointer items-center justify-between gap-3 rounded-sm px-3 py-2 text-sm aria-selected:bg-surface-raised aria-selected:ring-2 aria-selected:ring-primary">
+      <span data-field="option-label" class="truncate text-foreground"></span>
+      <span data-field="option-detail" class="shrink-0 truncate font-mono text-xs text-muted"></span>
+    </li>
+  </template>
+  <p data-field="search-count" role="status" class="sr-only"></p>
+</div>
+
+<script>
+  import "../scripts/search";
+</script>

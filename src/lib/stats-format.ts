@@ -15,6 +15,47 @@ export interface DockerStats {
 
 export type DockerStatsResult = { ok: true; stats: DockerStats } | { ok: false; error: string };
 
+/** One container, from the same samples as the totals. */
+export interface ContainerSummary {
+  id: string;
+  /** Name without Docker's leading "/". */
+  name: string;
+  image: string;
+  /** running, exited, paused, restarting, … */
+  state: string;
+  /** Docker's own text, e.g. "Up 3 hours" or "Exited (0) 2 days ago". */
+  status: string;
+  /** Share of total host CPU, 0–100; null for stopped containers or before two samples. */
+  cpuPercent: number | null;
+  memoryBytes: number | null;
+  rxBytesPerSec: number | null;
+  txBytesPerSec: number | null;
+  labels: Record<string, string>;
+}
+
+export type DockerContainersResult = { ok: true; containers: ContainerSummary[] } | { ok: false; error: string };
+
+const cpuText = (percent: number) => `${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`;
+
+/** Compact line for a service card, e.g. "CPU 3.1% · 412 MB", or "exited" for a stopped container. */
+export function containerLine(container: ContainerSummary | undefined): string {
+  if (!container) return "container not found";
+  if (container.state !== "running") return `container ${container.state}`;
+  const cpu = container.cpuPercent === null ? PLACEHOLDER : cpuText(container.cpuPercent);
+  const memory = container.memoryBytes === null ? PLACEHOLDER : formatBytes(container.memoryBytes);
+  return `CPU ${cpu} · ${memory}`;
+}
+
+/** Text for one row of the containers table. */
+export function containerCells(container: ContainerSummary) {
+  return {
+    cpu: container.cpuPercent === null ? PLACEHOLDER : cpuText(container.cpuPercent),
+    memory: container.memoryBytes === null ? PLACEHOLDER : formatBytes(container.memoryBytes),
+    network:
+      container.rxBytesPerSec === null ? PLACEHOLDER : nowrap(`↓ ${rate(container.rxBytesPerSec)} ↑ ${rate(container.txBytesPerSec)}`),
+  };
+}
+
 export type StatKey = "running" | "cpu" | "memory" | "network" | "images" | "uptime";
 
 export interface StatView {
@@ -72,7 +113,7 @@ export function statViews(stats: DockerStats | null): Record<StatKey, StatView> 
       percent: percentOf(containers.running, containers.total),
     },
     cpu: {
-      value: cpuPercent === null ? PLACEHOLDER : `${cpuPercent < 10 ? cpuPercent.toFixed(1) : Math.round(cpuPercent)}%`,
+      value: cpuPercent === null ? PLACEHOLDER : cpuText(cpuPercent),
       detail: "",
       percent: cpuPercent ?? 0,
     },

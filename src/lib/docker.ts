@@ -8,16 +8,16 @@
 // samples. Results are cached briefly so many open dashboards cost one sample.
 import http from "node:http";
 import os from "node:os";
-import type { DockerStats, DockerStatsResult } from "./stats-format";
+import type { ContainerSummary, DockerContainersResult, DockerStats, DockerStatsResult } from "./stats-format";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 const CACHE_MS = 4_000;
 /** Older samples are too far apart for a meaningful "current" rate. */
-const MAX_SAMPLE_GAP_MS = 60_000;
+export const MAX_SAMPLE_GAP_MS = 60_000;
 const FIRST_SAMPLE_GAP_MS = 1_000;
 const MAX_PARALLEL_REQUESTS = 8;
 
-interface Target {
+export interface Target {
   label: string;
   options: http.RequestOptions;
 }
@@ -53,7 +53,7 @@ function describeError(error: unknown, target: Target, path: string): string {
   return error instanceof Error ? error.message : `Request to Docker for ${path} failed.`;
 }
 
-function dockerGet<T>(target: Target, path: string): Promise<T> {
+export function dockerGet<T>(target: Target, path: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const request = http.request({ ...target.options, path, method: "GET", headers: { Host: "docker" } }, (response) => {
       const chunks: Buffer[] = [];
@@ -86,15 +86,20 @@ function dockerGet<T>(target: Target, path: string): Promise<T> {
 }
 
 // Only the fields we use from the Docker Engine API.
-interface DockerInfo {
+export interface DockerInfo {
   Containers: number;
   ContainersRunning: number;
   Images: number;
   MemTotal: number;
 }
 
-interface DockerContainer {
+export interface DockerContainer {
   Id: string;
+  Names?: string[];
+  Image?: string;
+  State?: string;
+  Status?: string;
+  Labels?: Record<string, string> | null;
 }
 
 interface DockerContainerStats {
@@ -103,7 +108,7 @@ interface DockerContainerStats {
   networks?: Record<string, { rx_bytes?: number; tx_bytes?: number }>;
 }
 
-interface ContainerSample {
+export interface ContainerSample {
   cpu: number;
   system: number | null;
   rx: number;
@@ -112,10 +117,13 @@ interface ContainerSample {
   memory: number;
 }
 
-interface Sample {
+export interface Sample {
   at: number;
   info: DockerInfo;
+  /** Stats of running containers, by id. */
   containers: Map<string, ContainerSample>;
+  /** Every container (running or not) from /containers/json?all=true. */
+  list: DockerContainer[];
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -152,10 +160,12 @@ function toContainerSample(stats: DockerContainerStats): ContainerSample {
 }
 
 async function takeSample(target: Target): Promise<Sample> {
-  const [info, running] = await Promise.all([
+  const [info, list] = await Promise.all([
     dockerGet<DockerInfo>(target, "/info"),
-    dockerGet<DockerContainer[]>(target, "/containers/json"),
+    // all=true also lists stopped containers (for their state); stats are fetched for running ones only.
+    dockerGet<DockerContainer[]>(target, "/containers/json?all=true"),
   ]);
+  const running = list.filter((c) => c.State === undefined || c.State === "running");
   const containers = new Map<string, ContainerSample>();
   await mapLimit(running, MAX_PARALLEL_REQUESTS, async ({ Id }) => {
     try {
@@ -166,10 +176,10 @@ async function takeSample(target: Target): Promise<Sample> {
       // The container may have stopped between the two requests; skip it.
     }
   });
-  return { at: Date.now(), info, containers };
+  return { at: Date.now(), info, containers, list };
 }
 
-function summarize(current: Sample, previous: Sample | null): DockerStats {
+export function summarize(current: Sample, previous: Sample | null): DockerStats {
   let cpuFraction = 0;
   let rx = 0;
   let tx = 0;
@@ -206,7 +216,42 @@ function summarize(current: Sample, previous: Sample | null): DockerStats {
   };
 }
 
+const nameOf = (container: DockerContainer) => (container.Names?.[0] ?? container.Id.slice(0, 12)).replace(/^\//, "");
+
+/** Per-container figures from the same two samples as the totals; no extra Docker requests. */
+export function summarizeContainers(current: Sample, previous: Sample | null): ContainerSummary[] {
+  const seconds = previous ? (current.at - previous.at) / 1000 : 0;
+  return current.list.map((container) => {
+    const now = current.containers.get(container.Id);
+    const before = previous?.containers.get(container.Id);
+    let cpuPercent: number | null = null;
+    let rx: number | null = null;
+    let tx: number | null = null;
+    if (now && before && seconds > 0) {
+      cpuPercent =
+        now.system !== null && before.system !== null && now.system > before.system
+          ? Math.min(100, (Math.max(0, now.cpu - before.cpu) / (now.system - before.system)) * 100)
+          : 0;
+      rx = Math.max(0, now.rx - before.rx) / seconds;
+      tx = Math.max(0, now.tx - before.tx) / seconds;
+    }
+    return {
+      id: container.Id,
+      name: nameOf(container),
+      image: container.Image ?? "",
+      state: container.State ?? (now ? "running" : "unknown"),
+      status: container.Status ?? "",
+      cpuPercent,
+      memoryBytes: now ? now.memory : null,
+      rxBytesPerSec: now?.hasNetwork ? rx : null,
+      txBytesPerSec: now?.hasNetwork ? tx : null,
+      labels: container.Labels ?? {},
+    };
+  });
+}
+
 let lastSample: Sample | null = null;
+let containersResult: DockerContainersResult | null = null;
 let cached: { at: number; result: DockerStatsResult } | null = null;
 let inFlight: Promise<DockerStatsResult> | null = null;
 
@@ -221,10 +266,13 @@ async function refresh(): Promise<DockerStatsResult> {
     }
     const current = await takeSample(target);
     lastSample = current;
+    containersResult = { ok: true, containers: summarizeContainers(current, previous) };
     return { ok: true, stats: summarize(current, previous) };
   } catch (error) {
     lastSample = null;
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    containersResult = { ok: false, error: message };
+    return { ok: false, error: message };
   }
 }
 
@@ -247,4 +295,26 @@ export function peekDockerStats(): DockerStatsResult | null {
   const result = cached?.result ?? null;
   void getDockerStats();
   return result;
+}
+
+/** Every container with its own figures, from the same cached samples as getDockerStats(). */
+export async function getDockerContainers(): Promise<DockerContainersResult> {
+  await getDockerStats();
+  return containersResult ?? { ok: false, error: "No Docker data yet." };
+}
+
+/** Container states by name from the latest sample, without waiting; null when there's no Docker data. */
+export function peekContainerStates(): Map<string, string> | null {
+  if (!containersResult?.ok) {
+    void getDockerStats();
+    return null;
+  }
+  void getDockerStats();
+  return new Map(containersResult.containers.map((c) => [c.name, c.state]));
+}
+
+/** The latest per-container figures without waiting, or null. */
+export function peekDockerContainers(): DockerContainersResult | null {
+  void getDockerStats();
+  return containersResult;
 }

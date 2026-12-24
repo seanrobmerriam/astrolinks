@@ -10,18 +10,51 @@ const {
   title = "Astrolinks",
   description = "Self-hosted service dashboard",
 } = Astro.props;
+
+// Accent and density come from the config, so they're the same on every device.
+const appearance = Astro.locals.dashboard?.appearance ?? {};
+const accent = appearance.accent ?? "amber";
+const density = appearance.density ?? "comfortable";
 ---
 
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-accent={accent} data-density={density}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <meta name="theme-color" content="oklch(0.17 0.008 70)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+    <script is:inline>
+      // Light, dark or system theme, chosen per browser (components/ThemeToggle.astro).
+      // Runs before the page is drawn, so the wrong theme never flashes.
+      (() => {
+        const root = document.documentElement;
+        const query = window.matchMedia("(prefers-color-scheme: dark)");
+        const colors = { light: "oklch(0.985 0.005 85)", dark: "oklch(0.17 0.008 70)" };
+        const read = () => {
+          try {
+            const value = localStorage.getItem("astrolinks-theme");
+            return value === "light" || value === "dark" ? value : "system";
+          } catch {
+            return "system";
+          }
+        };
+        const apply = () => {
+          const choice = read();
+          const dark = choice === "dark" || (choice === "system" && query.matches);
+          root.classList.toggle("dark", dark);
+          root.dataset.theme = choice;
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? colors.dark : colors.light);
+        };
+        window.astrolinksApplyTheme = apply;
+        apply();
+        query.addEventListener("change", apply);
+      })();
+    </script>
   </head>
   <body class="min-h-dvh">
     <slot />

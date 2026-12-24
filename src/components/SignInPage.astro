@@ -1,0 +1,50 @@
+---
+import Button from "./ui/Button.astro";
+import Field from "./ui/Field.astro";
+
+const { mode } = Astro.locals.auth;
+---
+
+<main class="grid min-h-dvh place-items-center px-4">
+  <section aria-labelledby="sign-in-heading" class="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-border bg-surface p-6">
+    <h1 id="sign-in-heading" class="text-2xl font-bold tracking-tight text-primary">Astrolinks</h1>
+    {
+      mode === "password" ? (
+        <form data-sign-in-page class="flex flex-col gap-5">
+          <p class="text-sm text-muted">This dashboard is private. Sign in to see it.</p>
+          <Field id="page-password" name="password" label="Password" type="password" required autocomplete="current-password" />
+          <p data-field="sign-in-error" role="alert" class="text-sm text-danger empty:hidden" />
+          <Button type="submit" variant="primary">
+            Sign in
+          </Button>
+        </form>
+      ) : mode === "proxy" ? (
+        <p class="text-sm text-muted">This dashboard is private. Sign in through the login page in front of Astrolinks.</p>
+      ) : (
+        <p class="text-sm text-muted">
+          This dashboard is private, but no way to sign in is set up. Set ASTROLINKS_PASSWORD_HASH or a trusted proxy on the server.
+        </p>
+      )
+    }
+  </section>
+</main>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>("[data-sign-in-page]");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const error = form.querySelector("[data-field='sign-in-error']")!;
+    const password = (form.elements.namedItem("password") as HTMLInputElement).value;
+    try {
+      const response = await fetch("/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (response.ok) return window.location.reload();
+      error.textContent = (await response.json().catch(() => null))?.error ?? `The server answered ${response.status}.`;
+    } catch {
+      error.textContent = "The server could not be reached.";
+    }
+  });
+</script>

@@ -24,6 +24,9 @@ WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+# For `docker compose run --rm astrolinks node scripts/hash-password.ts`.
+COPY scripts/hash-password.ts ./scripts/
+COPY src/lib/password.ts ./src/lib/
 # The config lives in /data; the app runs as the unprivileged "node" user.
 RUN mkdir -p /data && chown node:node /data
 USER node

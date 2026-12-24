@@ -1,16 +1,44 @@
 ---
 import type { Service } from "../lib/schema";
 import Section from "./layout/Section.astro";
+import { historyWindow } from "../lib/history";
+import Button from "./ui/Button.astro";
 import Icon from "./ui/Icon.astro";
 import ServiceCard from "./ui/ServiceCard.astro";
 
 const { services } = Astro.locals.dashboard;
-const placeholder: Service = { id: "", name: "", url: "http://localhost", description: "", status: "online" };
+const health = Astro.locals.health;
+const history = Astro.locals.history;
+const sparkWindow = historyWindow();
+const placeholder: Service = { id: "", name: "", url: "http://localhost", description: "", check: true, status: "online" };
 ---
 
 <Section id="services" title="Services" meta={`${services.length} total`}>
-  <ul data-service-list class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
-    {services.map((service) => <ServiceCard service={service} />)}
+  {
+    Astro.locals.user && (
+      <div data-discovery hidden class="flex flex-col gap-3 rounded-lg border border-dashed border-primary bg-surface p-4">
+        <div class="flex flex-col gap-1">
+          <h3 class="font-semibold text-foreground">Discovered in Docker</h3>
+          <p class="text-sm text-muted">These containers have Astrolinks labels but aren't on your dashboard yet.</p>
+        </div>
+        <ul data-suggestion-list class="flex flex-col divide-y divide-border" />
+        <template data-template="suggestion">
+          <li class="flex flex-wrap items-center justify-between gap-3 py-2">
+            <span class="flex min-w-0 flex-col">
+              <span data-field="suggestion-name" class="truncate font-medium text-foreground" />
+              <span data-field="suggestion-url" class="truncate font-mono text-xs text-muted" />
+            </span>
+            <span class="flex gap-2">
+              <Button data-action="ignore-suggestion">Ignore</Button>
+              <Button variant="primary" data-action="add-suggestion">Add</Button>
+            </span>
+          </li>
+        </template>
+      </div>
+    )
+  }
+  <ul data-service-list class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3 compact:grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] compact:gap-2">
+    {services.map((service) => <ServiceCard service={service} result={health[service.id]} history={history[service.id]} {...sparkWindow} />)}
     <li data-add-tile class="hidden editing:grid">
       <button
         type="button"
@@ -22,5 +50,11 @@ const placeholder: Service = { id: "", name: "", url: "http://localhost", descri
       </button>
     </li>
   </ul>
-  <template data-template="service"><ServiceCard service={placeholder} /></template>
+  <template data-template="service"><ServiceCard service={placeholder} {...sparkWindow} /></template>
+  <script type="application/json" id="service-health" set:html={JSON.stringify(health).replace(/</g, "\\u003c")} />
 </Section>
+
+<script>
+  import "../scripts/health";
+  import "../scripts/icons";
+</script>

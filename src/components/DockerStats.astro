@@ -1,6 +1,7 @@
 ---
 import { peekDockerStats } from "../lib/docker";
 import { statViews, type StatKey } from "../lib/stats-format";
+import ContainerTable from "./ContainerTable.astro";
 import StatItem from "./ui/StatItem.astro";
 
 // Never wait on Docker while rendering: show the latest cached stats (or
@@ -27,6 +28,7 @@ const stats: { stat: StatKey; label: string }[] = [
     <p class="font-medium text-warning">Docker stats unavailable</p>
     <p data-field="stats-error" class="text-muted">{error}</p>
   </div>
+  <ContainerTable />
 </section>
 
 <script>

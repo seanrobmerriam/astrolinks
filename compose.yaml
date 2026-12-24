@@ -13,6 +13,17 @@ services:
     environment:
       # Read Docker stats through the proxy below, not the raw socket.
       DOCKER_HOST: tcp://docker-proxy:2375
+      # Editing needs a login. Without one of these, the dashboard is read-only.
+      # Password: create a hash with
+      #   docker compose run --rm astrolinks node scripts/hash-password.ts
+      # ASTROLINKS_PASSWORD_HASH: scrypt:16384:8:1:...
+      # Optional: keeps sessions valid across rebuilds; otherwise one is generated in /data.
+      # ASTROLINKS_SESSION_SECRET: change-me-to-a-long-random-string
+      # Or trust the user header from an auth proxy (Authelia, Authentik, oauth2-proxy):
+      # ASTROLINKS_AUTH_HEADER: Remote-User
+      # ASTROLINKS_TRUSTED_PROXIES: 172.16.0.0/12
+      # Require signing in to view the dashboard too:
+      # ASTROLINKS_PRIVATE: "true"
     volumes:
       # Holds astrolinks.yaml (your services and bookmarks).
       - astrolinks-data:/data

@@ -1,0 +1,65 @@
+---
+import { peekDockerContainers } from "../lib/docker";
+import { containerCells, type ContainerSummary } from "../lib/stats-format";
+
+// Server render from the latest cached sample; scripts/stats.ts keeps it current while open.
+const result = peekDockerContainers();
+const containers: ContainerSummary[] = result?.ok ? [...result.containers].sort((a, b) => (b.cpuPercent ?? -1) - (a.cpuPercent ?? -1)) : [];
+
+const columns = [
+  { key: "name", label: "Name", class: "" },
+  { key: "state", label: "State", class: "hidden sm:table-cell" },
+  { key: "cpu", label: "CPU", class: "text-right" },
+  { key: "memory", label: "Memory", class: "text-right" },
+  { key: "network", label: "Network", class: "hidden text-right md:table-cell" },
+] as const;
+---
+
+<details data-containers class="group/containers mt-4">
+  <summary class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs tracking-wider text-muted uppercase hover:text-primary">
+    <span aria-hidden="true" class="transition-transform group-open/containers:rotate-90">›</span>
+    Containers <span data-field="container-count" class="font-mono normal-case">{containers.length ? `(${containers.length})` : ""}</span>
+  </summary>
+  <div class="mt-2 max-h-96 overflow-auto rounded-md border border-border">
+    <table class="w-full text-left text-sm">
+      <thead class="sticky top-0 bg-surface-raised text-xs text-muted">
+        <tr>
+          {
+            columns.map((column) => (
+              <th scope="col" aria-sort={column.key === "cpu" ? "descending" : "none"} class:list={["p-0 font-medium", column.class]}>
+                <button type="button" data-sort={column.key} class="min-h-10 w-full px-3 text-inherit hover:text-primary">
+                  {column.label}
+                </button>
+              </th>
+            ))
+          }
+        </tr>
+      </thead>
+      <tbody data-container-rows class="divide-y divide-border font-mono text-xs">
+        {
+          containers.map((container) => {
+            const cells = containerCells(container);
+            return (
+              <tr data-row>
+                <td class="max-w-48 truncate px-3 py-2 text-foreground" title={container.image} data-cell="name">{container.name}</td>
+                <td class="hidden px-3 py-2 text-muted sm:table-cell" data-cell="state">{container.status || container.state}</td>
+                <td class="px-3 py-2 text-right text-foreground" data-cell="cpu">{cells.cpu}</td>
+                <td class="px-3 py-2 text-right text-foreground" data-cell="memory">{cells.memory}</td>
+                <td class="hidden px-3 py-2 text-right whitespace-nowrap text-muted md:table-cell" data-cell="network">{cells.network}</td>
+              </tr>
+            );
+          })
+        }
+      </tbody>
+    </table>
+    <template data-template="container-row">
+      <tr data-row>
+        <td class="max-w-48 truncate px-3 py-2 text-foreground" data-cell="name"></td>
+        <td class="hidden px-3 py-2 text-muted sm:table-cell" data-cell="state"></td>
+        <td class="px-3 py-2 text-right text-foreground" data-cell="cpu"></td>
+        <td class="px-3 py-2 text-right text-foreground" data-cell="memory"></td>
+        <td class="hidden px-3 py-2 text-right whitespace-nowrap text-muted md:table-cell" data-cell="network"></td>
+      </tr>
+    </template>
+  </div>
+</details>
